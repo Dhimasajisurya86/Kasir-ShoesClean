@@ -1,39 +1,31 @@
-# Panduan Deploy Online Gratis (Neon PostgreSQL + Render)
+# Panduan Deploy Online Gratis (Neon PostgreSQL + Vercel — Tanpa Kartu Kredit)
 
-Aplikasi sudah dilengkapi sistem login (`ADMIN` & `CASHIER`), rate-limit login, keamanan header HTTP, serta dukungan PostgreSQL untuk cloud.
-Karena Render menyediakan **1 Web Service Node.js** yang langsung melayani API (`/api/*`) sekaligus tampilan React (`client/dist`), Anda cukup deploy **1 tempat** tanpa ribet setting CORS!
+Aplikasi sudah dilengkapi sistem login (`ADMIN` & `CASHIER`), rate-limit login, keamanan header HTTP, serta dukungan PostgreSQL Neon + Vercel Serverless.
 
 ---
 
-## Langkah 1: Buat Database PostgreSQL Gratis di Neon.tech
-1. Daftar / login gratis di **https://neon.tech** (bisa pakai akun GitHub/Google).
-2. Klik **Create Project** → pilih region terdekat (misal Singapore `ap-southeast-1`).
-3. Copy **Connection String** PostgreSQL-nya (contoh: `postgresql://neondb_owner:...@ep-xxx.aws.neon.tech/neondb?sslmode=require`).
+## Status Saat Ini
+- Database PostgreSQL **Neon.tech** (`winter-hill-19633173`) sudah dibuat & tabel sudah tersinkron.
+- Source code sudah siap di GitHub (`Dhimasajisurya86/Kasir-ShoesClean`) lengkap dengan `vercel.json` dan `api/index.ts`.
 
-## Langkah 2: Upload Proyek ke GitHub (Private Repository)
-1. Buat repository baru di **https://github.com** (pilih **Private** agar kode usaha Anda aman).
-2. Di folder utama `f:\Aplikasi Kasir cuci sepatu`, jalankan:
-   ```powershell
-   git init
-   git add .
-   git commit -m "Initial commit kasir cuci sepatu with auth"
-   git branch -M main
-   git remote add origin https://github.com/USERNAME_KAMU/NAMA_REPO.git
-   git push -u origin main
-   ```
-   *(File `.gitignore` sudah otomatis mengecualikan `.env`, `node_modules`, dan `dev.db` lokal).*
+---
 
-## Langkah 3: Deploy ke Render.com (Gratis)
-1. Daftar / login di **https://render.com** menggunakan akun GitHub.
-2. Klik **New +** → **Blueprint** (atau **Web Service** dan hubungkan repo GitHub Anda — file `render.yaml` otomatis terbaca!).
-3. Isi Environment Variables yang diminta:
-   - `DATABASE_URL`: paste Connection String dari **Neon.tech** pada Langkah 1.
-   - `ADMIN_DEFAULT_PASSWORD`: isi password kuat pilihan Anda untuk login pertama kali (username: `admin`).
-   - `JWT_SECRET`: otomatis terisi acak oleh `render.yaml` (atau isi string acak panjang).
-4. Klik **Apply / Create Web Service** dan tunggu proses build ~2–4 menit.
-5. Setelah status **Live**, buka URL `https://....onrender.com` dari HP atau laptop mana saja!
+## Deploy ke Vercel (Gratis Permanen, Tanpa Kartu Kredit)
 
-## Langkah 4: Login Pertama Kali & Tambah Akun Kasir
-1. Login menggunakan username `admin` dan `ADMIN_DEFAULT_PASSWORD` yang Anda isi tadi.
-2. Masuk ke menu **Pengaturan & Keamanan** → **Akun & Keamanan** untuk menambah akun khusus karyawan kasir (role `Kasir`).
-3. **Tips Free Tier Render:** Paket gratis Render akan *sleep* jika tidak ada aktivitas selama ~15 menit (loading pertama saat dibuka lagi butuh ~20–30 detik). Database di Neon tetap aman dan tidak pernah hilang.
+1. Buka **https://vercel.com/new** → login menggunakan akun GitHub **`Dhimasajisurya86`**.
+2. Pilih repository **`Kasir-ShoesClean`** → klik **Import**.
+3. Di bagian **Configure Project**:
+   - **Framework Preset**: pilih **Other** (atau biarkan terdeteksi dari `vercel.json`).
+   - Buka bagian **Environment Variables**, lalu tambahkan 3 variabel berikut:
+     1. `DATABASE_URL` → paste Connection String PostgreSQL dari **Neon Console** (project `winter-hill-19633173` → tombol **Connect**), atau copy nilai `DATABASE_URL` dari file `.env.local` di komputer Anda.
+     2. `JWT_SECRET` → isi string acak panjang minimal 32 karakter (contoh: `kickvibe_rahasia_super_aman_2026_987654321`).
+     3. `ADMIN_DEFAULT_PASSWORD` → isi password pilihan Anda untuk login pertama kali (username: `admin`).
+4. Klik **Deploy** dan tunggu ~1–2 menit sampai selesai.
+5. Setelah muncul URL `https://kasir-shoes-clean.vercel.app` (atau domain Vercel yang dibuat), buka dari HP maupun laptop mana saja!
+
+---
+
+## Login Pertama Kali
+- **Username:** `admin`
+- **Password:** sesuai `ADMIN_DEFAULT_PASSWORD` yang Anda isi di Vercel.
+- Masuk ke menu **Pengaturan & Keamanan → Akun & Keamanan** untuk mengganti password atau membuat akun kasir untuk karyawan.
