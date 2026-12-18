@@ -21,8 +21,8 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { formatRupiah, getMasterOptionsByGroup } from '../lib/format';
-import type { Customer, MasterOption, Order, PaymentMethod, Service, ShopSetting } from '../types';
+import { formatRupiah, getMasterOptionsByGroup, hasMenuAccess } from '../lib/format';
+import type { AuthUser, Customer, MasterOption, Order, PaymentMethod, Service, ShopSetting } from '../types';
 import ReceiptDialog from '../components/ReceiptDialog';
 
 interface CartItem {
@@ -38,12 +38,13 @@ interface CartItem {
 }
 
 interface PosPageProps {
+  user: AuthUser;
   shop: ShopSetting | null;
   masterOptions: MasterOption[];
   onDataChanged: () => void;
 }
 
-export default function PosPage({ shop, masterOptions, onDataChanged }: PosPageProps) {
+export default function PosPage({ user, shop, masterOptions, onDataChanged }: PosPageProps) {
   const navigate = useNavigate();
   const shoeTypes = useMemo(
     () => getMasterOptionsByGroup(masterOptions, 'SHOE_TYPE', true),
@@ -226,9 +227,11 @@ export default function PosPage({ shop, masterOptions, onDataChanged }: PosPageP
             <CardContent>
               <Stack direction="row" sx={{ mb: 1.5, justifyContent: 'space-between', alignItems: 'center' }}>
                 <Typography variant="h6">1. Pilih Layanan Cuci / Perawatan</Typography>
-                <Button size="small" onClick={() => navigate('/services')}>
-                  Kelola Layanan
-                </Button>
+                {hasMenuAccess(user, '/services') && (
+                  <Button size="small" onClick={() => navigate('/services')}>
+                    Kelola Layanan
+                  </Button>
+                )}
               </Stack>
 
               {services.length === 0 ? (

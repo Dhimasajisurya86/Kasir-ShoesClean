@@ -84,6 +84,7 @@ export const api = {
     name: string;
     password: string;
     role: 'ADMIN' | 'CASHIER';
+    allowedMenus?: string[];
   }) =>
     request<UserAccount>('/users', {
       method: 'POST',
@@ -91,7 +92,13 @@ export const api = {
     }),
   updateUser: (
     id: number,
-    payload: { name: string; role: 'ADMIN' | 'CASHIER'; isActive: boolean; password?: string }
+    payload: {
+      name: string;
+      role: 'ADMIN' | 'CASHIER';
+      allowedMenus?: string[];
+      isActive: boolean;
+      password?: string;
+    }
   ) =>
     request<UserAccount>(`/users/${id}`, {
       method: 'PUT',

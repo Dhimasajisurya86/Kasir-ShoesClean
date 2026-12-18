@@ -49,6 +49,7 @@ export interface AuthUser {
   username: string;
   name: string;
   role: 'ADMIN' | 'CASHIER';
+  allowedMenus: string[];
 }
 
 export interface UserAccount extends AuthUser {

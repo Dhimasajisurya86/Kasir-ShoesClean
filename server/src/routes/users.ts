@@ -1,11 +1,37 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
-import { hashPassword, requireAdmin } from '../lib/auth';
+import {
+  hashPassword,
+  parseAllowedMenus,
+  requireAdmin,
+  serializeAllowedMenus,
+} from '../lib/auth';
 import { parsePositiveInt } from '../lib/utils';
 
 const router = Router();
 
 router.use(requireAdmin);
+
+function formatUserRow(u: {
+  id: number;
+  username: string;
+  name: string;
+  role: string;
+  allowedMenus: string;
+  isActive: boolean;
+  createdAt: Date;
+}) {
+  const role: 'ADMIN' | 'CASHIER' = u.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
+  return {
+    id: u.id,
+    username: u.username,
+    name: u.name,
+    role,
+    allowedMenus: parseAllowedMenus(u.allowedMenus, role),
+    isActive: u.isActive,
+    createdAt: u.createdAt,
+  };
+}
 
 router.get('/', async (_req, res, next) => {
   try {
@@ -15,12 +41,13 @@ router.get('/', async (_req, res, next) => {
         username: true,
         name: true,
         role: true,
+        allowedMenus: true,
         isActive: true,
         createdAt: true,
       },
       orderBy: { id: 'asc' },
     });
-    res.json(users);
+    res.json(users.map(formatUserRow));
   } catch (err) {
     next(err);
   }
@@ -33,7 +60,8 @@ router.post('/', async (req, res, next) => {
       .toLowerCase();
     const name = String(req.body.name || '').trim();
     const password = String(req.body.password || '');
-    const role = req.body.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
+    const role: 'ADMIN' | 'CASHIER' = req.body.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
+    const allowedMenus = serializeAllowedMenus(req.body.allowedMenus, role);
 
     if (!username || !/^[a-z0-9_.-]{3,30}$/.test(username)) {
       res.status(400).json({
@@ -61,6 +89,7 @@ router.post('/', async (req, res, next) => {
         username,
         name,
         role,
+        allowedMenus,
         passwordHash: hashPassword(password),
         isActive: true,
       },
@@ -69,11 +98,12 @@ router.post('/', async (req, res, next) => {
         username: true,
         name: true,
         role: true,
+        allowedMenus: true,
         isActive: true,
         createdAt: true,
       },
     });
-    res.status(201).json(created);
+    res.status(201).json(formatUserRow(created));
   } catch (err) {
     next(err);
   }
@@ -83,7 +113,8 @@ router.put('/:id', async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID user');
     const name = String(req.body.name || '').trim();
-    const role = req.body.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
+    const role: 'ADMIN' | 'CASHIER' = req.body.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
+    const allowedMenus = serializeAllowedMenus(req.body.allowedMenus, role);
     const isActive = req.body.isActive !== undefined ? Boolean(req.body.isActive) : true;
     const newPassword = req.body.password ? String(req.body.password) : '';
 
@@ -93,6 +124,10 @@ router.put('/:id', async (req, res, next) => {
     }
     if (id === req.user!.id && !isActive) {
       res.status(400).json({ error: 'Anda tidak bisa menonaktifkan akun Anda sendiri.' });
+      return;
+    }
+    if (id === req.user!.id && role !== 'ADMIN') {
+      res.status(400).json({ error: 'Anda tidak bisa menurunkan role akun Anda sendiri.' });
       return;
     }
     if (newPassword && newPassword.length < 6) {
@@ -105,6 +140,7 @@ router.put('/:id', async (req, res, next) => {
       data: {
         name,
         role,
+        allowedMenus,
         isActive,
         ...(newPassword ? { passwordHash: hashPassword(newPassword) } : {}),
       },
@@ -113,11 +149,12 @@ router.put('/:id', async (req, res, next) => {
         username: true,
         name: true,
         role: true,
+        allowedMenus: true,
         isActive: true,
         createdAt: true,
       },
     });
-    res.json(updated);
+    res.json(formatUserRow(updated));
   } catch (err) {
     next(err);
   }

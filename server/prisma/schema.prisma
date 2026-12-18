@@ -126,6 +126,7 @@ model User {
   username     String   @unique
   name         String
   role         String   @default("CASHIER") // ADMIN, CASHIER
+  allowedMenus String   @default("*") // "*" or comma-separated paths e.g. "/pos,/orders"
   passwordHash String
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())

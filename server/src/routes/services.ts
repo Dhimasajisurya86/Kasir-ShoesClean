@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
-import { requireAdmin } from '../lib/auth';
+import { requireAdmin, requireMenu } from '../lib/auth';
 import { parseNonNegativeInt, parsePositiveInt } from '../lib/utils';
 
 const router = Router();
 
-router.get('/', async (req, res, next) => {
+router.get('/', requireMenu('/pos', '/services'), async (req, res, next) => {
   try {
     const activeOnly = req.query.activeOnly === 'true';
     const services = await prisma.service.findMany({

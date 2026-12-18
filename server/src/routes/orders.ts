@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
+import { hasMenuAccess, requireMenu } from '../lib/auth';
 import {
   buildOrderCode,
   normalizePhone,
@@ -31,6 +32,15 @@ router.get('/', async (req, res, next) => {
     const status = String(req.query.status || '').trim();
     const paymentStatus = String(req.query.paymentStatus || '').trim();
     const q = String(req.query.q || '').trim().toLowerCase();
+
+    const allowed =
+      paymentStatus === 'DEBT'
+        ? hasMenuAccess(req.user, '/orders', '/debts')
+        : hasMenuAccess(req.user, '/orders');
+    if (!allowed) {
+      res.status(403).json({ error: 'Anda tidak memiliki hak akses untuk fitur ini.' });
+      return;
+    }
 
     const orders = await prisma.order.findMany({
       where: {
@@ -67,7 +77,7 @@ router.get('/', async (req, res, next) => {
   }
 });
 
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', requireMenu('/orders', '/debts'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID order');
     const order = await prisma.order.findUnique({
@@ -99,7 +109,7 @@ interface OrderItemInput {
   price: number;
 }
 
-router.post('/', async (req, res, next) => {
+router.post('/', requireMenu('/pos'), async (req, res, next) => {
   try {
     const {
       customerId,
@@ -267,7 +277,7 @@ router.post('/', async (req, res, next) => {
   }
 });
 
-router.patch('/:id/status', async (req, res, next) => {
+router.patch('/:id/status', requireMenu('/orders'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID order');
     const { status } = req.body;
@@ -287,7 +297,7 @@ router.patch('/:id/status', async (req, res, next) => {
   }
 });
 
-router.patch('/:id', async (req, res, next) => {
+router.patch('/:id', requireMenu('/orders'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID order');
     const { notes, estimatedDoneAt } = req.body;
@@ -305,7 +315,7 @@ router.patch('/:id', async (req, res, next) => {
   }
 });
 
-router.post('/:id/pay', async (req, res, next) => {
+router.post('/:id/pay', requireMenu('/orders', '/debts'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID order');
     const amount = parsePositiveInt(req.body.amount, 'Nominal pembayaran');
@@ -362,7 +372,7 @@ router.post('/:id/pay', async (req, res, next) => {
   }
 });
 
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requireMenu('/orders'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID order');
     const existing = await prisma.order.findUnique({ where: { id } });

@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
+import { requireMenu } from '../lib/auth';
 
 const router = Router();
+router.use(requireMenu('/'));
 
 function getPeriodStart(period: string): Date | null {
   const now = new Date();

@@ -127,6 +127,7 @@ model User {
   username     String   @unique
   name         String
   role         String   @default("CASHIER")
+  allowedMenus String   @default("*")
   passwordHash String
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())

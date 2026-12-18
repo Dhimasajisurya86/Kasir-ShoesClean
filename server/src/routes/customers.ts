@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
+import { requireMenu } from '../lib/auth';
 import { normalizePhone, parsePositiveInt } from '../lib/utils';
 
 const router = Router();
 
-router.get('/', async (req, res, next) => {
+router.get('/', requireMenu('/pos', '/customers'), async (req, res, next) => {
   try {
     const q = String(req.query.q || '').trim().toLowerCase();
     const customers = await prisma.customer.findMany({
@@ -47,7 +48,7 @@ router.get('/', async (req, res, next) => {
   }
 });
 
-router.post('/', async (req, res, next) => {
+router.post('/', requireMenu('/customers'), async (req, res, next) => {
   try {
     const { name, phone, notes } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) {
@@ -71,7 +72,7 @@ router.post('/', async (req, res, next) => {
   }
 });
 
-router.put('/:id', async (req, res, next) => {
+router.put('/:id', requireMenu('/customers'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID pelanggan');
     const { name, phone, notes } = req.body;
@@ -97,7 +98,7 @@ router.put('/:id', async (req, res, next) => {
   }
 });
 
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requireMenu('/customers'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID pelanggan');
     const orderCount = await prisma.order.count({ where: { customerId: id } });

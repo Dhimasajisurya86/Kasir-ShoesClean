@@ -3,6 +3,7 @@ import { Box, CircularProgress, CssBaseline, ThemeProvider } from '@mui/material
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { theme } from './theme';
 import { api, getAuthToken, setAuthToken, setUnauthorizedHandler } from './lib/api';
+import { getDefaultHomePath, hasMenuAccess } from './lib/format';
 import type { AuthUser, HealthStatus, MasterOption, ShopSetting } from './types';
 import AppLayout from './components/AppLayout';
 import LoginPage from './pages/LoginPage';
@@ -69,6 +70,8 @@ export default function App() {
     refreshAll();
   };
 
+  const defaultHome = getDefaultHomePath(user);
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
@@ -82,76 +85,116 @@ export default function App() {
         <BrowserRouter>
           <AppLayout shop={shop} health={health} user={user} onLogout={handleLogout}>
             <Routes>
-              <Route path="/" element={<DashboardPage />} />
+              <Route
+                path="/"
+                element={
+                  hasMenuAccess(user, '/') ? (
+                    <DashboardPage />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
+                }
+              />
               <Route
                 path="/pos"
                 element={
-                  <PosPage
-                    shop={shop}
-                    masterOptions={masterOptions}
-                    onDataChanged={refreshAll}
-                  />
+                  hasMenuAccess(user, '/pos') ? (
+                    <PosPage
+                      user={user}
+                      shop={shop}
+                      masterOptions={masterOptions}
+                      onDataChanged={refreshAll}
+                    />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
                 }
               />
               <Route
                 path="/orders"
                 element={
-                  <OrdersPage
-                    shop={shop}
-                    masterOptions={masterOptions}
-                    onDataChanged={refreshAll}
-                  />
+                  hasMenuAccess(user, '/orders') ? (
+                    <OrdersPage
+                      shop={shop}
+                      masterOptions={masterOptions}
+                      onDataChanged={refreshAll}
+                    />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
                 }
               />
               <Route
                 path="/cashbook"
                 element={
-                  <CashbookPage
-                    masterOptions={masterOptions}
-                    onDataChanged={refreshAll}
-                  />
+                  hasMenuAccess(user, '/cashbook') ? (
+                    <CashbookPage
+                      masterOptions={masterOptions}
+                      onDataChanged={refreshAll}
+                    />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
                 }
               />
               <Route
                 path="/debts"
                 element={
-                  <DebtsPage
-                    shop={shop}
-                    masterOptions={masterOptions}
-                    onDataChanged={refreshAll}
-                  />
+                  hasMenuAccess(user, '/debts') ? (
+                    <DebtsPage
+                      shop={shop}
+                      masterOptions={masterOptions}
+                      onDataChanged={refreshAll}
+                    />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
                 }
               />
               <Route
                 path="/services"
                 element={
-                  <ServicesPage
-                    user={user}
-                    masterOptions={masterOptions}
-                    onDataChanged={refreshAll}
-                  />
+                  hasMenuAccess(user, '/services') ? (
+                    <ServicesPage
+                      user={user}
+                      masterOptions={masterOptions}
+                      onDataChanged={refreshAll}
+                    />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
                 }
               />
               <Route
                 path="/customers"
-                element={<CustomersPage onDataChanged={refreshAll} />}
+                element={
+                  hasMenuAccess(user, '/customers') ? (
+                    <CustomersPage onDataChanged={refreshAll} />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
+                }
               />
               <Route
                 path="/settings"
                 element={
-                  <SettingsPage
-                    user={user}
-                    shop={shop}
-                    masterOptions={masterOptions}
-                    onUpdated={(s) => {
-                      setShop(s);
-                      refreshAll();
-                    }}
-                    onDataChanged={refreshAll}
-                  />
+                  hasMenuAccess(user, '/settings') ? (
+                    <SettingsPage
+                      user={user}
+                      shop={shop}
+                      masterOptions={masterOptions}
+                      onUpdated={(s) => {
+                        setShop(s);
+                        refreshAll();
+                      }}
+                      onDataChanged={refreshAll}
+                    />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
                 }
               />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<Navigate to={defaultHome} replace />} />
             </Routes>
           </AppLayout>
         </BrowserRouter>

@@ -2,11 +2,23 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { prisma } from './prisma';
 
+export const ALL_MENU_PATHS = [
+  '/',
+  '/pos',
+  '/orders',
+  '/cashbook',
+  '/debts',
+  '/services',
+  '/customers',
+  '/settings',
+] as const;
+
 export interface AuthUser {
   id: number;
   username: string;
   name: string;
   role: 'ADMIN' | 'CASHIER';
+  allowedMenus: string[];
 }
 
 declare global {
@@ -22,8 +34,49 @@ const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 function getSecret(): string {
   const envSecret = process.env.JWT_SECRET?.trim();
   if (envSecret && envSecret.length >= 16) return envSecret;
-  // Deterministic fallback for local dev only; production should set JWT_SECRET env var
   return 'local-dev-secret-change-in-production-env';
+}
+
+export function parseAllowedMenus(
+  raw: string | string[] | null | undefined,
+  role: 'ADMIN' | 'CASHIER'
+): string[] {
+  if (role === 'ADMIN') return ['*'];
+  const list = Array.isArray(raw)
+    ? raw
+    : String(raw || '')
+        .split(',')
+        .map((s) => s.trim());
+  const valid = Array.from(
+    new Set(
+      list.filter((s) => s === '*' || (ALL_MENU_PATHS as readonly string[]).includes(s))
+    )
+  );
+  return valid.length > 0 ? valid : ['/pos', '/orders'];
+}
+
+export function serializeAllowedMenus(
+  raw: string | string[] | null | undefined,
+  role: 'ADMIN' | 'CASHIER'
+): string {
+  if (role === 'ADMIN') return '*';
+  return parseAllowedMenus(raw, role).join(',');
+}
+
+export function hasMenuAccess(user: AuthUser | undefined, ...paths: string[]): boolean {
+  if (!user) return false;
+  if (user.role === 'ADMIN' || user.allowedMenus.includes('*')) return true;
+  return paths.some((p) => user.allowedMenus.includes(p));
+}
+
+export function requireMenu(...paths: string[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!hasMenuAccess(req.user, ...paths)) {
+      res.status(403).json({ error: 'Anda tidak memiliki hak akses untuk fitur ini.' });
+      return;
+    }
+    next();
+  };
 }
 
 export function hashPassword(password: string): string {
@@ -42,13 +95,20 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, storedBuf);
 }
 
-interface TokenPayload extends AuthUser {
+interface TokenPayload {
+  id: number;
+  username: string;
+  name: string;
+  role: 'ADMIN' | 'CASHIER';
   exp: number;
 }
 
-export function signToken(user: AuthUser): string {
+export function signToken(user: Pick<AuthUser, 'id' | 'username' | 'name' | 'role'>): string {
   const payload: TokenPayload = {
-    ...user,
+    id: user.id,
+    username: user.username,
+    name: user.name,
+    role: user.role,
     exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
   };
   const headerB64 = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -58,7 +118,7 @@ export function signToken(user: AuthUser): string {
   return `${data}.${sig}`;
 }
 
-export function verifyToken(token: string): AuthUser | null {
+export function verifyToken(token: string): TokenPayload | null {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [headerB64, payloadB64, sig] = parts;
@@ -76,12 +136,7 @@ export function verifyToken(token: string): AuthUser | null {
     if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
-    return {
-      id: parsed.id,
-      username: parsed.username,
-      name: parsed.name,
-      role: parsed.role,
-    };
+    return parsed;
   } catch {
     return null;
   }
@@ -104,7 +159,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     const dbUser = await prisma.user.findUnique({
       where: { id: decoded.id },
-      select: { id: true, username: true, name: true, role: true, isActive: true },
+      select: {
+        id: true,
+        username: true,
+        name: true,
+        role: true,
+        allowedMenus: true,
+        isActive: true,
+      },
     });
 
     if (!dbUser || !dbUser.isActive) {
@@ -112,11 +174,13 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return;
     }
 
+    const role: 'ADMIN' | 'CASHIER' = dbUser.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
     req.user = {
       id: dbUser.id,
       username: dbUser.username,
       name: dbUser.name,
-      role: dbUser.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
+      role,
+      allowedMenus: parseAllowedMenus(dbUser.allowedMenus, role),
     };
     next();
   } catch (err) {

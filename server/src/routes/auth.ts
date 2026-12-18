@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
-import { hashPassword, requireAuth, signToken, verifyPassword } from '../lib/auth';
+import { hashPassword, parseAllowedMenus, requireAuth, signToken, verifyPassword } from '../lib/auth';
 
 const router = Router();
 
@@ -89,11 +89,13 @@ router.post('/login', async (req, res, next) => {
     }
 
     clearAttempts(ip);
+    const role: 'ADMIN' | 'CASHIER' = user.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
     const authUser = {
       id: user.id,
       username: user.username,
       name: user.name,
-      role: (user.role === 'ADMIN' ? 'ADMIN' : 'CASHIER') as 'ADMIN' | 'CASHIER',
+      role,
+      allowedMenus: parseAllowedMenus(user.allowedMenus, role),
     };
     const token = signToken(authUser);
     res.json({ token, user: authUser });

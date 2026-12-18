@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
+import { requireMenu } from '../lib/auth';
 import { parsePositiveInt } from '../lib/utils';
 
 const router = Router();
+router.use(requireMenu('/cashbook'));
 
 const VALID_TYPES = ['INCOME', 'EXPENSE'];
 

@@ -31,6 +31,7 @@ import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import { useLocation, useNavigate } from 'react-router-dom';
 import defaultLogoImg from '../assets/logo.png';
+import { hasMenuAccess } from '../lib/format';
 import type { AuthUser, HealthStatus, ShopSetting } from '../types';
 
 const DRAWER_WIDTH = 264;
@@ -78,8 +79,11 @@ interface AppLayoutProps {
     const location = useLocation();
     const navigate = useNavigate();
 
+    const visibleNavItems = NAV_ITEMS.filter((item) => hasMenuAccess(user, item.path));
+    const canPos = hasMenuAccess(user, '/pos');
+
     const currentTitle =
-      NAV_ITEMS.find((item) => item.path === location.pathname)?.label || shop?.shopName || '';
+      visibleNavItems.find((item) => item.path === location.pathname)?.label || shop?.shopName || '';
 
     const handleNav = (path: string) => {
       navigate(path);
@@ -152,27 +156,29 @@ interface AppLayoutProps {
           </Box>
         </Box>
 
-        <Box sx={{ px: 2, pb: 2 }}>
-          <Button
-            fullWidth
-            variant="contained"
-            color="primary"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => handleNav('/pos')}
-            sx={{
-              py: 1.1,
-              fontWeight: 700,
-              boxShadow: '0 4px 12px rgba(15, 118, 110, 0.35)',
-            }}
-          >
-            Order Cuci Baru
-          </Button>
-        </Box>
+        {canPos && (
+          <Box sx={{ px: 2, pb: 2 }}>
+            <Button
+              fullWidth
+              variant="contained"
+              color="primary"
+              startIcon={<AddRoundedIcon />}
+              onClick={() => handleNav('/pos')}
+              sx={{
+                py: 1.1,
+                fontWeight: 700,
+                boxShadow: '0 4px 12px rgba(15, 118, 110, 0.35)',
+              }}
+            >
+              Order Cuci Baru
+            </Button>
+          </Box>
+        )}
 
         <Divider sx={{ borderColor: 'rgba(148, 163, 184, 0.16)' }} />
 
         <List sx={{ px: 1.5, py: 1.5, flexGrow: 1 }}>
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const active = location.pathname === item.path;
             const badgeVal = item.badgeKey && health?.stats ? health.stats[item.badgeKey] : 0;
             return (
@@ -269,7 +275,7 @@ interface AppLayoutProps {
                 {currentTitle}
               </Typography>
             </Box>
-            {location.pathname !== '/pos' && (
+            {canPos && location.pathname !== '/pos' && (
               <Button
                 variant="contained"
                 size="small"

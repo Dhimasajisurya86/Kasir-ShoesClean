@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
   Dialog,
   DialogActions,
@@ -12,6 +13,7 @@ import {
   DialogTitle,
   Divider,
   FormControlLabel,
+  FormGroup,
   IconButton,
   MenuItem,
   Stack,
@@ -72,6 +74,18 @@ const PLACEHOLDERS = [
   '{catatan_kaki}',
 ];
 
+const MENU_OPTIONS: Array<{ path: string; label: string }> = [
+  { path: '/pos', label: 'Kasir / Order Baru' },
+  { path: '/orders', label: 'Antrean & Order' },
+  { path: '/', label: 'Dashboard' },
+  { path: '/cashbook', label: 'Buku Kas' },
+  { path: '/debts', label: 'Catatan Piutang' },
+  { path: '/services', label: 'Layanan & Harga' },
+  { path: '/customers', label: 'Pelanggan' },
+];
+
+const DEFAULT_CASHIER_MENUS = ['/pos', '/orders'];
+
 export default function SettingsPage({
   user,
   shop,
@@ -116,6 +130,7 @@ export default function SettingsPage({
   const [uUsername, setUUsername] = useState('');
   const [uName, setUName] = useState('');
   const [uRole, setURole] = useState<'ADMIN' | 'CASHIER'>('CASHIER');
+  const [uAllowedMenus, setUAllowedMenus] = useState<string[]>(DEFAULT_CASHIER_MENUS);
   const [uPassword, setUPassword] = useState('');
   const [uActive, setUActive] = useState(true);
 
@@ -293,6 +308,7 @@ export default function SettingsPage({
     setUUsername('');
     setUName('');
     setURole('CASHIER');
+    setUAllowedMenus(DEFAULT_CASHIER_MENUS);
     setUPassword('');
     setUActive(true);
     setUserDialogOpen(true);
@@ -303,19 +319,37 @@ export default function SettingsPage({
     setUUsername(u.username);
     setUName(u.name);
     setURole(u.role);
+    setUAllowedMenus(
+      u.role === 'ADMIN' || u.allowedMenus?.includes('*')
+        ? DEFAULT_CASHIER_MENUS
+        : u.allowedMenus?.length
+        ? u.allowedMenus
+        : DEFAULT_CASHIER_MENUS
+    );
     setUPassword('');
     setUActive(u.isActive);
     setUserDialogOpen(true);
   };
 
+  const toggleMenuAccess = (menuPath: string) => {
+    setUAllowedMenus((prev) =>
+      prev.includes(menuPath) ? prev.filter((p) => p !== menuPath) : [...prev, menuPath]
+    );
+  };
+
   const handleSaveUser = async () => {
     setError('');
     setSuccessMsg('');
+    if (uRole === 'CASHIER' && uAllowedMenus.length === 0) {
+      setError('Pilih minimal 1 menu akses untuk akun Kasir.');
+      return;
+    }
     try {
       if (editingUser) {
         await api.updateUser(editingUser.id, {
           name: uName,
           role: uRole,
+          allowedMenus: uRole === 'ADMIN' ? ['*'] : uAllowedMenus,
           isActive: uActive,
           ...(uPassword ? { password: uPassword } : {}),
         });
@@ -325,6 +359,7 @@ export default function SettingsPage({
           username: uUsername,
           name: uName,
           role: uRole,
+          allowedMenus: uRole === 'ADMIN' ? ['*'] : uAllowedMenus,
           password: uPassword,
         });
         setSuccessMsg('Akun pengguna baru berhasil dibuat.');
@@ -814,8 +849,12 @@ export default function SettingsPage({
                             />
                             {!u.isActive && <Chip size="small" label="Nonaktif" color="error" />}
                           </Stack>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                             Username: @{u.username}
+                            {u.role === 'CASHIER' &&
+                              ` • Akses: ${(u.allowedMenus || DEFAULT_CASHIER_MENUS)
+                                .map((p) => MENU_OPTIONS.find((m) => m.path === p)?.label || p)
+                                .join(', ')}`}
                           </Typography>
                         </Box>
 
@@ -928,9 +967,32 @@ export default function SettingsPage({
               onChange={(e) => setURole(e.target.value as 'ADMIN' | 'CASHIER')}
               fullWidth
             >
-              <MenuItem value="CASHIER">Kasir</MenuItem>
-              <MenuItem value="ADMIN">Admin / Owner</MenuItem>
+              <MenuItem value="CASHIER">Kasir (Akses Terbatas)</MenuItem>
+              <MenuItem value="ADMIN">Admin / Owner (Semua Akses)</MenuItem>
             </TextField>
+
+            {uRole === 'CASHIER' && (
+              <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.5 }}>
+                  Menu yang Bisa Diakses Kasir:
+                </Typography>
+                <FormGroup>
+                  {MENU_OPTIONS.map((m) => (
+                    <FormControlLabel
+                      key={m.path}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={uAllowedMenus.includes(m.path)}
+                          onChange={() => toggleMenuAccess(m.path)}
+                        />
+                      }
+                      label={<Typography variant="body2">{m.label}</Typography>}
+                    />
+                  ))}
+                </FormGroup>
+              </Box>
+            )}
             <TextField
               type="password"
               label={editingUser ? 'Password Baru (kosongkan jika tidak diubah)' : 'Password (min 6 karakter) *'}

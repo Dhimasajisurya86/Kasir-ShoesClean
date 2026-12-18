@@ -1,4 +1,5 @@
 import type {
+  AuthUser,
   MasterOption,
   MasterOptionGroup,
   Order,
@@ -90,6 +91,20 @@ export function formatWhatsAppPhone(phone: string): string {
   if (digits.startsWith('0')) return `62${digits.slice(1)}`;
   if (digits.startsWith('62')) return digits;
   return `62${digits}`;
+}
+
+export function hasMenuAccess(user: AuthUser | null | undefined, path: string): boolean {
+  if (!user) return false;
+  if (user.role === 'ADMIN' || user.allowedMenus?.includes('*')) return true;
+  return Boolean(user.allowedMenus?.includes(path));
+}
+
+export function getDefaultHomePath(user: AuthUser | null | undefined): string {
+  if (!user) return '/';
+  if (user.role === 'ADMIN' || user.allowedMenus?.includes('*') || user.allowedMenus?.includes('/')) {
+    return '/';
+  }
+  return user.allowedMenus?.[0] || '/pos';
 }
 
 export function renderTemplate(template: string, vars: Record<string, string>): string {
