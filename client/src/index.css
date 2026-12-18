@@ -1,0 +1,81 @@
+/* * {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: #f1f5f9;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .printable-receipt,
+  .printable-receipt * {
+    visibility: visible;
+  }
+  .printable-receipt {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 12px;
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+} */
+
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: #f1f5f9;
+}
+
+/* Lebar nota di dalam modal / layar */
+.printable-receipt {
+  width: 100%;
+  max-width: 80mm;
+  /* ubah ke 58mm atau 148mm sesuai kebutuhan */
+  margin: 0 auto;
+}
+
+@media print {
+  @page {
+    size: 80mm auto;
+    /* sesuaikan dengan ukuran nota: 58mm auto, 80mm auto, atau A5 */
+    margin: 4mm;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .printable-receipt,
+  .printable-receipt * {
+    visibility: visible;
+  }
+
+  .printable-receipt {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 50px;
+    background: #fff;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

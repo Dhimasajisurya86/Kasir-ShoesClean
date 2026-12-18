@@ -1,0 +1,95 @@
+import { Router } from 'express';
+import { prisma } from '../lib/prisma';
+import { requireAdmin } from '../lib/auth';
+import { parseNonNegativeInt, parsePositiveInt } from '../lib/utils';
+
+const router = Router();
+
+router.get('/', async (req, res, next) => {
+  try {
+    const activeOnly = req.query.activeOnly === 'true';
+    const services = await prisma.service.findMany({
+      where: activeOnly ? { isActive: true } : undefined,
+      orderBy: [{ isActive: 'desc' }, { category: 'asc' }, { price: 'asc' }],
+    });
+    res.json(services);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/', requireAdmin, async (req, res, next) => {
+  try {
+    const { name, category, price, estimatedDays, description, isActive } = req.body;
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({ error: 'Nama layanan wajib diisi.' });
+      return;
+    }
+    const parsedPrice = parseNonNegativeInt(price, 'Harga');
+    const parsedDays = parsePositiveInt(estimatedDays ?? 2, 'Estimasi hari');
+
+    const service = await prisma.service.create({
+      data: {
+        name: name.trim(),
+        category: String(category || 'Cuci').trim(),
+        price: parsedPrice,
+        estimatedDays: parsedDays,
+        description: String(description || '').trim(),
+        isActive: isActive !== undefined ? Boolean(isActive) : true,
+      },
+    });
+    res.status(201).json(service);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'ID layanan');
+    const { name, category, price, estimatedDays, description, isActive } = req.body;
+
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({ error: 'Nama layanan wajib diisi.' });
+      return;
+    }
+    const parsedPrice = parseNonNegativeInt(price, 'Harga');
+    const parsedDays = parsePositiveInt(estimatedDays ?? 2, 'Estimasi hari');
+
+    const service = await prisma.service.update({
+      where: { id },
+      data: {
+        name: name.trim(),
+        category: String(category || 'Cuci').trim(),
+        price: parsedPrice,
+        estimatedDays: parsedDays,
+        description: String(description || '').trim(),
+        isActive: isActive !== undefined ? Boolean(isActive) : true,
+      },
+    });
+    res.json(service);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id, 'ID layanan');
+    const usageCount = await prisma.orderItem.count({ where: { serviceId: id } });
+    if (usageCount > 0) {
+      const updated = await prisma.service.update({
+        where: { id },
+        data: { isActive: false },
+      });
+      res.json({ archived: true, service: updated });
+      return;
+    }
+    await prisma.service.delete({ where: { id } });
+    res.json({ deleted: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

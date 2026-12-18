@@ -1,0 +1,16 @@
+{
+  "name": "aplikasi-kasir-cuci-sepatu",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "description": "Aplikasi Kasir & Buku Kas Cuci Sepatu (React MUI + Express Prisma SQLite)",
+  "scripts": {
+    "predev": "npm --prefix server run build",
+    "dev": "node start-dev.mjs",
+    "dev:server": "npm --prefix server start",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix server run build && npm --prefix client run build"
+  }
+}

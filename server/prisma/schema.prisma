@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model ShopSetting {
+  id                    Int      @id @default(1)
+  shopName              String   @default("KickVibe Laundry")
+  tagline               String   @default("Kasir & Buku Kas")
+  logoEmoji             String   @default("👟")
+  receiptLogoUrl        String   @default("")
+  showReceiptLogo       Boolean  @default(true)
+  showShopNameOnReceipt Boolean  @default(true)
+  address               String   @default("")
+  phone                 String   @default("")
+  footerNote            String   @default("Terima kasih telah mempercayakan sepatu Anda kepada kami!")
+  receiptSubtitle       String   @default("Stay Fresh & Clean")
+  defaultDpPercent      Int      @default(50)
+  waTemplateReceipt     String   @default("*NOTA DIGITAL - {toko}*\nNo. Nota: *{nota}*\nPelanggan: {nama}\nTanggal: {tanggal}\nEstimasi Selesai: {estimasi}\n\nLayanan:\n{detail}\n\n{diskon_baris}Total: *{total}*\nDibayar: {dibayar}\n{sisa_baris}\n{catatan_kaki}")
+  waTemplateReady       String   @default("Halo Kak *{nama}*,\n\nSepatu Anda untuk nota *{nota}* di *{toko}* sudah *SIAP DIAMBIL*! ✨\n\nDetail:\n{detail}\n\nTotal: {total}\nSudah dibayar: {dibayar}\n{sisa_baris}\nSilakan diambil di toko kami. Terima kasih!")
+  waTemplateDebt        String   @default("Halo Kak *{nama}*,\n\nMengingatkan tagihan nota cuci sepatu *{nota}* di *{toko}*:\nTotal: {total}\nSudah dibayar: {dibayar}\n*Sisa tagihan: {sisa}*\n\nTerima kasih!")
+  updatedAt             DateTime @updatedAt
+}
+
+model MasterOption {
+  id        Int      @id @default(autoincrement())
+  group     String   // SERVICE_CATEGORY, SHOE_TYPE, PAYMENT_METHOD, INCOME_CATEGORY, EXPENSE_CATEGORY
+  code      String
+  label     String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([group, code])
+  @@index([group, isActive])
+}
+
+model Customer {
+  id        Int      @id @default(autoincrement())
+  name      String
+  phone     String
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  orders    Order[]
+
+  @@index([phone])
+  @@index([name])
+}
+
+model Service {
+  id            Int         @id @default(autoincrement())
+  name          String
+  category      String      @default("Cuci")
+  price         Int
+  estimatedDays Int         @default(2)
+  description   String      @default("")
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  orderItems    OrderItem[]
+}
+
+model Order {
+  id              Int           @id @default(autoincrement())
+  orderCode       String        @unique
+  customerId      Int
+  customer        Customer      @relation(fields: [customerId], references: [id])
+  status          String        @default("QUEUE") // QUEUE, WASHING, DRYING, READY, COMPLETED, CANCELLED
+  paymentStatus   String        @default("UNPAID") // UNPAID, DP, PAID
+  paymentMethod   String        @default("CASH")
+  subtotal        Int
+  discount        Int           @default(0)
+  totalAmount     Int
+  paidAmount      Int           @default(0)
+  estimatedDoneAt DateTime?
+  notes           String        @default("")
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  items           OrderItem[]
+  transactions    Transaction[]
+
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id             Int      @id @default(autoincrement())
+  orderId        Int
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  serviceId      Int?
+  service        Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  serviceName    String
+  shoeBrand      String   @default("")
+  shoeType       String   @default("Sneakers")
+  shoeColor      String   @default("")
+  conditionNotes String   @default("")
+  qty            Int      @default(1)
+  price          Int
+  subtotal       Int
+}
+
+model Transaction {
+  id              Int      @id @default(autoincrement())
+  type            String   // INCOME, EXPENSE
+  category        String
+  amount          Int
+  paymentMethod   String   @default("CASH")
+  description     String
+  orderId         Int?
+  order           Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  transactionDate DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@index([type])
+  @@index([transactionDate])
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  name         String
+  role         String   @default("CASHIER") // ADMIN, CASHIER
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

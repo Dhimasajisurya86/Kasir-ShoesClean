@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: kickvibe-kasir-cuci-sepatu
+    runtime: node
+    plan: free
+    buildCommand: cd server && npm install --include=dev && npx prisma generate --schema=prisma/schema.postgres.prisma && npm run build && cd ../client && npm install --include=dev && npm run build
+    startCommand: cd server && npx prisma db push --schema=prisma/schema.postgres.prisma --skip-generate && node dist/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_CLIENT
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_DEFAULT_USER
+        value: admin
+      - key: ADMIN_DEFAULT_PASSWORD
+        sync: false
