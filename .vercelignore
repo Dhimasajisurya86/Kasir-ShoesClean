@@ -1,0 +1,17 @@
+.git
+.neon
+.vercel
+.env
+.env.local
+.env.*.local
+server/.env
+client/.env
+node_modules
+server/node_modules
+client/node_modules
+dist
+server/dist
+client/dist
+server/prisma/dev.db
+server/prisma/dev.db-journal
+*.log

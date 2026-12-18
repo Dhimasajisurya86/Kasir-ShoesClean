@@ -6,6 +6,7 @@ client/dist/
 .env.local
 .env.*.local
 .neon
+.vercel
 server/.env
 client/.env
 server/prisma/dev.db
@@ -14,3 +15,6 @@ server/prisma/dev.db-journal
 *.log
 .neon
 .env.local
+
+.vercel
+.env*
