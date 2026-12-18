@@ -3,9 +3,14 @@ dist/
 server/dist/
 client/dist/
 .env
+.env.local
+.env.*.local
+.neon
 server/.env
 client/.env
 server/prisma/dev.db
 server/prisma/dev.db-journal
 .DS_Store
 *.log
+.neon
+.env.local
