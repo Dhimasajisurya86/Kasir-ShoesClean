@@ -19,16 +19,33 @@ import {
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import LocalOfferRoundedIcon from '@mui/icons-material/LocalOfferRounded';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { formatRupiah, getMasterOptionsByGroup, hasMenuAccess } from '../lib/format';
-import type { AuthUser, Customer, MasterOption, Order, PaymentMethod, Service, ShopSetting } from '../types';
+import {
+  calculatePromoCut,
+  formatRupiah,
+  getMasterOptionsByGroup,
+  hasMenuAccess,
+} from '../lib/format';
+import type {
+  AuthUser,
+  Customer,
+  MasterOption,
+  Order,
+  PaymentMethod,
+  Promo,
+  Service,
+  ShopSetting,
+} from '../types';
 import ReceiptDialog from '../components/ReceiptDialog';
 
 interface CartItem {
   key: string;
   serviceId: number;
   serviceName: string;
+  originalPrice: number;
+  promoName: string;
   price: number;
   qty: number;
   shoeBrand: string;
@@ -56,6 +73,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
   );
 
   const [services, setServices] = useState<Service[]>([]);
+  const [orderPromos, setOrderPromos] = useState<Promo[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [customerMode, setCustomerMode] = useState<'new' | 'existing'>('new');
@@ -63,6 +81,8 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
   const [customerPhone, setCustomerPhone] = useState('');
 
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [selectedPromoId, setSelectedPromoId] = useState<number | null>(null);
+  const [promoCodeInput, setPromoCodeInput] = useState('');
   const [discount, setDiscount] = useState<string>('0');
   const [payOption, setPayOption] = useState<'PAID' | 'DP' | 'UNPAID'>('PAID');
   const [dpAmount, setDpAmount] = useState<string>('0');
@@ -83,10 +103,11 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
   }, [paymentMethods, paymentMethod]);
 
   useEffect(() => {
-    Promise.all([api.getServices(true), api.getCustomers()])
-      .then(([svc, cust]) => {
+    Promise.all([api.getServices(true), api.getCustomers(), api.getPromos(true)])
+      .then(([svc, cust, promos]) => {
         setServices(svc);
         setCustomers(cust);
+        setOrderPromos(promos.filter((p) => p.promoType === 'ORDER'));
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Gagal memuat data kasir'));
   }, []);
@@ -95,8 +116,43 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
     () => cart.reduce((sum, item) => sum + item.price * item.qty, 0),
     [cart]
   );
-  const discountNum = Math.max(0, Number(discount) || 0);
-  const totalAmount = Math.max(0, subtotal - discountNum);
+  const totalQty = useMemo(() => cart.reduce((sum, item) => sum + item.qty, 0), [cart]);
+
+  const isPromoEligible = (p: Promo) => {
+    if (cart.length === 0) return false;
+    if (p.minQty > 0 && totalQty < p.minQty) return false;
+    if (p.minSubtotal > 0 && subtotal < p.minSubtotal) return false;
+    return true;
+  };
+
+  // Auto-clear selected order promo if cart no longer satisfies conditions
+  useEffect(() => {
+    if (selectedPromoId) {
+      const found = orderPromos.find((p) => p.id === selectedPromoId);
+      if (!found || !isPromoEligible(found)) {
+        setSelectedPromoId(null);
+      }
+    }
+  }, [subtotal, totalQty, orderPromos, selectedPromoId]);
+
+  const selectedOrderPromo = useMemo(
+    () => orderPromos.find((p) => p.id === selectedPromoId) || null,
+    [orderPromos, selectedPromoId]
+  );
+
+  const promoDiscount = useMemo(() => {
+    if (!selectedOrderPromo || !isPromoEligible(selectedOrderPromo)) return 0;
+    return calculatePromoCut(
+      subtotal,
+      selectedOrderPromo.discountType,
+      selectedOrderPromo.discountValue,
+      selectedOrderPromo.maxDiscount
+    );
+  }, [selectedOrderPromo, subtotal, totalQty]);
+
+  const manualDiscountNum = Math.max(0, Number(discount) || 0);
+  const totalDiscount = Math.min(subtotal, promoDiscount + manualDiscountNum);
+  const totalAmount = Math.max(0, subtotal - totalDiscount);
 
   useEffect(() => {
     if (!dpEdited) {
@@ -123,13 +179,16 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
   }, [payOption, totalAmount, dpAmount]);
 
   const addServiceToCart = (svc: Service) => {
+    const unitPrice = svc.promoPrice !== null && svc.promoPrice !== undefined ? svc.promoPrice : svc.price;
     setCart((prev) => [
       ...prev,
       {
         key: `${svc.id}-${Date.now()}-${Math.random()}`,
         serviceId: svc.id,
         serviceName: svc.name,
-        price: svc.price,
+        originalPrice: svc.price,
+        promoName: svc.activePromoName || '',
+        price: unitPrice,
         qty: 1,
         shoeBrand: '',
         shoeType: shoeTypes[0]?.code || '',
@@ -145,6 +204,27 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
 
   const removeCartItem = (key: string) => {
     setCart((prev) => prev.filter((item) => item.key !== key));
+  };
+
+  const handleApplyPromoCode = () => {
+    setError('');
+    const code = promoCodeInput.trim().toUpperCase();
+    if (!code) return;
+    const match = orderPromos.find((p) => p.code.toUpperCase() === code);
+    if (!match) {
+      setError(`Kode promo "${code}" tidak ditemukan atau sudah tidak berlaku.`);
+      return;
+    }
+    if (!isPromoEligible(match)) {
+      const reasons: string[] = [];
+      if (match.minQty > 0 && totalQty < match.minQty) reasons.push(`min. ${match.minQty} pasang`);
+      if (match.minSubtotal > 0 && subtotal < match.minSubtotal)
+        reasons.push(`min. belanja ${formatRupiah(match.minSubtotal)}`);
+      setError(`Promo "${match.name}" belum memenuhi syarat (${reasons.join(', ')}).`);
+      return;
+    }
+    setSelectedPromoId(match.id);
+    setPromoCodeInput('');
   };
 
   const handleSubmit = async () => {
@@ -178,7 +258,8 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
           shoeColor: c.shoeColor,
           conditionNotes: c.conditionNotes,
         })),
-        discount: discountNum,
+        ...(selectedOrderPromo ? { promoId: selectedOrderPromo.id } : {}),
+        discount: manualDiscountNum,
         paidAmount,
         paymentMethod: paymentMethod || paymentMethods[0]?.code || 'CASH',
         ...(estimatedDoneAt ? { estimatedDoneAt: `${estimatedDoneAt}T12:00:00` } : {}),
@@ -187,6 +268,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
 
       setCreatedOrder(order);
       setCart([]);
+      setSelectedPromoId(null);
       setDiscount('0');
       setDpEdited(false);
       setEstEdited(false);
@@ -208,7 +290,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
       <Box>
         <Typography variant="h5">Kasir / Buat Order Cuci Sepatu</Typography>
         <Typography variant="body2" color="text.secondary">
-          Klik layanan di kiri untuk menambahkan sepatu ke nota, lalu pilih pembayaran
+          Klik layanan di kiri untuk menambahkan sepatu ke nota, lalu pilih promo & pembayaran
         </Typography>
       </Box>
 
@@ -227,11 +309,18 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
             <CardContent>
               <Stack direction="row" sx={{ mb: 1.5, justifyContent: 'space-between', alignItems: 'center' }}>
                 <Typography variant="h6">1. Pilih Layanan Cuci / Perawatan</Typography>
-                {hasMenuAccess(user, '/services') && (
-                  <Button size="small" onClick={() => navigate('/services')}>
-                    Kelola Layanan
-                  </Button>
-                )}
+                <Stack direction="row" spacing={1}>
+                  {hasMenuAccess(user, '/promos') && (
+                    <Button size="small" onClick={() => navigate('/promos')}>
+                      Atur Promo
+                    </Button>
+                  )}
+                  {hasMenuAccess(user, '/services') && (
+                    <Button size="small" onClick={() => navigate('/services')}>
+                      Kelola Layanan
+                    </Button>
+                  )}
+                </Stack>
               </Stack>
 
               {services.length === 0 ? (
@@ -246,45 +335,72 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
                     gap: 1.5,
                   }}
                 >
-                  {services.map((svc) => (
-                    <Box
-                      key={svc.id}
-                      onClick={() => addServiceToCart(svc)}
-                      sx={{
-                        p: 1.75,
-                        borderRadius: 2.5,
-                        border: '1px solid #E2E8F0',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s',
-                        '&:hover': {
-                          borderColor: 'primary.main',
-                          bgcolor: 'rgba(15, 118, 110, 0.04)',
-                        },
-                      }}
-                    >
-                      <Stack
-                        direction="row"
-                        spacing={1}
-                        sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
+                  {services.map((svc) => {
+                    const hasPromo =
+                      svc.promoPrice !== null &&
+                      svc.promoPrice !== undefined &&
+                      svc.promoPrice < svc.price;
+                    return (
+                      <Box
+                        key={svc.id}
+                        onClick={() => addServiceToCart(svc)}
+                        sx={{
+                          p: 1.75,
+                          borderRadius: 2.5,
+                          border: hasPromo ? '1px solid #FCA5A5' : '1px solid #E2E8F0',
+                          bgcolor: hasPromo ? '#FFFDFD' : '#FFFFFF',
+                          cursor: 'pointer',
+                          transition: 'all 0.15s',
+                          '&:hover': {
+                            borderColor: 'primary.main',
+                            bgcolor: 'rgba(15, 118, 110, 0.04)',
+                          },
+                        }}
                       >
-                        <Box>
-                          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                            {svc.name}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                            {svc.category} • Est. {svc.estimatedDays} hari
-                          </Typography>
-                        </Box>
-                        <Chip
-                          size="small"
-                          color="primary"
-                          variant="outlined"
-                          icon={<AddRoundedIcon />}
-                          label={formatRupiah(svc.price)}
-                        />
-                      </Stack>
-                    </Box>
-                  ))}
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
+                        >
+                          <Box>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                              {svc.name}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                              {svc.category} • Est. {svc.estimatedDays} hari
+                            </Typography>
+                            {hasPromo && svc.activePromoName && (
+                              <Chip
+                                size="small"
+                                color="error"
+                                icon={<LocalOfferRoundedIcon sx={{ fontSize: 13 }} />}
+                                label={svc.activePromoName}
+                                sx={{ mt: 0.75, height: 22, fontSize: 11 }}
+                              />
+                            )}
+                          </Box>
+                          <Box sx={{ textAlign: 'right' }}>
+                            {hasPromo && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                sx={{ textDecoration: 'line-through', display: 'block' }}
+                              >
+                                {formatRupiah(svc.price)}
+                              </Typography>
+                            )}
+                            <Chip
+                              size="small"
+                              color={hasPromo ? 'error' : 'primary'}
+                              variant={hasPromo ? 'filled' : 'outlined'}
+                              icon={<AddRoundedIcon />}
+                              label={formatRupiah(hasPromo ? svc.promoPrice! : svc.price)}
+                            />
+                          </Box>
+                        </Stack>
+                      </Box>
+                    );
+                  })}
                 </Box>
               )}
             </CardContent>
@@ -318,9 +434,26 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
                         direction="row"
                         sx={{ mb: 1.5, justifyContent: 'space-between', alignItems: 'center' }}
                       >
-                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                          #{index + 1} {item.serviceName} — {formatRupiah(item.price)}
-                        </Typography>
+                        <Box>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                            #{index + 1} {item.serviceName} — {formatRupiah(item.price)}
+                            {item.originalPrice > item.price && (
+                              <Typography
+                                component="span"
+                                variant="caption"
+                                color="text.secondary"
+                                sx={{ textDecoration: 'line-through', ml: 1 }}
+                              >
+                                {formatRupiah(item.originalPrice)}
+                              </Typography>
+                            )}
+                          </Typography>
+                          {item.promoName && (
+                            <Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>
+                              Promo: {item.promoName}
+                            </Typography>
+                          )}
+                        </Box>
                         <IconButton size="small" color="error" onClick={() => removeCartItem(item.key)}>
                           <DeleteOutlineRoundedIcon fontSize="small" />
                         </IconButton>
@@ -434,19 +567,89 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
 
               <Divider />
 
+              {orderPromos.length > 0 && (
+                <Box>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ mb: 1, fontWeight: 700, display: 'block' }}
+                  >
+                    Promo Nota / Bundling (1-Klik)
+                  </Typography>
+                  <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', mb: 1 }}>
+                    {orderPromos.map((p) => {
+                      const eligible = isPromoEligible(p);
+                      const active = selectedPromoId === p.id;
+                      const cutLabel =
+                        p.discountType === 'PERCENT'
+                          ? `-${p.discountValue}%`
+                          : `-${formatRupiah(p.discountValue)}`;
+                      return (
+                        <Chip
+                          key={p.id}
+                          size="small"
+                          icon={<LocalOfferRoundedIcon sx={{ fontSize: 14 }} />}
+                          label={`${p.name} (${cutLabel})`}
+                          color={active ? 'error' : eligible ? 'primary' : 'default'}
+                          variant={active ? 'filled' : 'outlined'}
+                          disabled={!eligible}
+                          onClick={() => setSelectedPromoId(active ? null : p.id)}
+                          title={
+                            eligible
+                              ? 'Klik untuk pasang/lepas promo'
+                              : [
+                                  p.minQty > 0 ? `Min. ${p.minQty} pasang` : '',
+                                  p.minSubtotal > 0 ? `Min. ${formatRupiah(p.minSubtotal)}` : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(', ')
+                          }
+                        />
+                      );
+                    })}
+                  </Stack>
+
+                  {orderPromos.some((p) => Boolean(p.code)) && (
+                    <Stack direction="row" spacing={1}>
+                      <TextField
+                        size="small"
+                        placeholder="Punya kode voucher?"
+                        value={promoCodeInput}
+                        onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
+                        fullWidth
+                      />
+                      <Button size="small" variant="outlined" onClick={handleApplyPromoCode}>
+                        Pakai
+                      </Button>
+                    </Stack>
+                  )}
+                </Box>
+              )}
+
               <Stack spacing={1}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="body2" color="text.secondary">
-                    Subtotal
+                    Subtotal ({totalQty} pasang)
                   </Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {formatRupiah(subtotal)}
                   </Typography>
                 </Box>
 
+                {promoDiscount > 0 && selectedOrderPromo && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', color: 'error.main' }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      Promo: {selectedOrderPromo.name}
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      -{formatRupiah(promoDiscount)}
+                    </Typography>
+                  </Box>
+                )}
+
                 <TextField
                   size="small"
-                  label="Diskon (Rp)"
+                  label="Diskon Tambahan Manual (Rp)"
                   type="number"
                   value={discount}
                   onChange={(e) => setDiscount(e.target.value)}

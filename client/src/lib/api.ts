@@ -10,6 +10,7 @@ import type {
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
+  Promo,
   Service,
   ShopSetting,
   Transaction,
@@ -152,6 +153,27 @@ export const api = {
     }),
   deleteService: (id: number) =>
     request<{ deleted?: boolean; archived?: boolean }>(`/services/${id}`, {
+      method: 'DELETE',
+    }),
+
+  getPromos: (activeOnly = false) =>
+    request<Promo[]>(`/promos${activeOnly ? '?activeOnly=true' : ''}`),
+  createPromo: (payload: Record<string, unknown>) =>
+    request<Promo>('/promos', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updatePromo: (id: number, payload: Record<string, unknown>) =>
+    request<Promo>(`/promos/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  togglePromo: (id: number) =>
+    request<Promo>(`/promos/${id}/toggle`, {
+      method: 'PATCH',
+    }),
+  deletePromo: (id: number) =>
+    request<{ deleted: boolean }>(`/promos/${id}`, {
       method: 'DELETE',
     }),
 

@@ -74,6 +74,9 @@ model Order {
   paymentStatus   String        @default("UNPAID") // UNPAID, DP, PAID
   paymentMethod   String        @default("CASH")
   subtotal        Int
+  promoId         Int?
+  promoName       String        @default("")
+  promoDiscount   Int           @default(0)
   discount        Int           @default(0)
   totalAmount     Int
   paidAmount      Int           @default(0)
@@ -101,8 +104,33 @@ model OrderItem {
   shoeColor      String   @default("")
   conditionNotes String   @default("")
   qty            Int      @default(1)
+  originalPrice  Int      @default(0)
+  promoName      String   @default("")
   price          Int
   subtotal       Int
+}
+
+model Promo {
+  id               Int       @id @default(autoincrement())
+  name             String
+  code             String    @default("")
+  promoType        String    @default("SERVICE") // SERVICE (harga coret layanan), ORDER (diskon nota / bundling)
+  discountType     String    @default("PERCENT") // PERCENT, FIXED
+  discountValue    Int
+  maxDiscount      Int       @default(0)
+  targetScope      String    @default("ALL") // ALL, CATEGORY, SERVICES
+  targetCategories String    @default("")
+  targetServiceIds String    @default("")
+  minQty           Int       @default(0)
+  minSubtotal      Int       @default(0)
+  startDate        DateTime?
+  endDate          DateTime?
+  isActive         Boolean   @default(true)
+  description      String    @default("")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([isActive, promoType])
 }
 
 model Transaction {

@@ -81,6 +81,7 @@ const MENU_OPTIONS: Array<{ path: string; label: string }> = [
   { path: '/cashbook', label: 'Buku Kas' },
   { path: '/debts', label: 'Catatan Piutang' },
   { path: '/services', label: 'Layanan & Harga' },
+  { path: '/promos', label: 'Promo & Diskon' },
   { path: '/customers', label: 'Pelanggan' },
 ];
 

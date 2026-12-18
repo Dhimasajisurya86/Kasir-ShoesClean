@@ -24,6 +24,7 @@ import LocalLaundryServiceRoundedIcon from '@mui/icons-material/LocalLaundryServ
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import CleaningServicesRoundedIcon from '@mui/icons-material/CleaningServicesRounded';
+import LocalOfferRoundedIcon from '@mui/icons-material/LocalOfferRounded';
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -60,6 +61,7 @@ const NAV_ITEMS: NavItem[] = [
     badgeKey: 'unpaidOrderCount',
   },
   { label: 'Layanan & Harga', path: '/services', icon: <CleaningServicesRoundedIcon /> },
+  { label: 'Promo & Diskon', path: '/promos', icon: <LocalOfferRoundedIcon /> },
   { label: 'Pelanggan', path: '/customers', icon: <PeopleAltRoundedIcon /> },
   { label: 'Pengaturan Toko', path: '/settings', icon: <SettingsRoundedIcon /> },
 ];

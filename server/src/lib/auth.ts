@@ -9,6 +9,7 @@ export const ALL_MENU_PATHS = [
   '/cashbook',
   '/debts',
   '/services',
+  '/promos',
   '/customers',
   '/settings',
 ] as const;

@@ -192,6 +192,17 @@ export default function ReceiptDialog({
 
         for (const item of order.items) {
           drawRow(`${item.serviceName} x${item.qty}`, formatRupiah(item.subtotal), { bold: true });
+          const hasItemPromo = Boolean(item.originalPrice && item.originalPrice > item.price);
+          if (hasItemPromo && item.promoName) {
+            ctx.font = '600 11px Roboto, sans-serif';
+            ctx.fillStyle = '#dc2626';
+            ctx.fillText(
+              `Promo ${item.promoName} (Normal ${formatRupiah((item.originalPrice || 0) * item.qty)})`,
+              pad,
+              y
+            );
+            y += 16;
+          }
           const meta = [item.shoeBrand, item.shoeType, item.shoeColor, item.conditionNotes]
             .filter(Boolean)
             .join(' • ');
@@ -211,7 +222,8 @@ export default function ReceiptDialog({
 
         drawRow('Subtotal', formatRupiah(order.subtotal));
         if (order.discount > 0) {
-          drawRow('Diskon', `-${formatRupiah(order.discount)}`, { color: '#dc2626' });
+          const discLabel = order.promoName ? `Diskon (${order.promoName})` : 'Diskon';
+          drawRow(discLabel, `-${formatRupiah(order.discount)}`, { color: '#dc2626' });
         }
         drawRow('Total', formatRupiah(order.totalAmount), { bold: true, size: 15 });
         drawRow(`Dibayar (${methodLabel})`, formatRupiah(order.paidAmount));
@@ -349,8 +361,31 @@ export default function ReceiptDialog({
                   <span>
                     {item.serviceName} x{item.qty}
                   </span>
-                  <span>{formatRupiah(item.subtotal)}</span>
+                  <span>
+                    {item.originalPrice && item.originalPrice > item.price ? (
+                      <>
+                        <span
+                          style={{
+                            textDecoration: 'line-through',
+                            color: '#94A3B8',
+                            fontWeight: 400,
+                            marginRight: 6,
+                          }}
+                        >
+                          {formatRupiah(item.originalPrice * item.qty)}
+                        </span>
+                        {formatRupiah(item.subtotal)}
+                      </>
+                    ) : (
+                      formatRupiah(item.subtotal)
+                    )}
+                  </span>
                 </Box>
+                {item.promoName && item.originalPrice && item.originalPrice > item.price && (
+                  <Typography variant="caption" color="error.main" sx={{ display: 'block', fontWeight: 600 }}>
+                    Promo: {item.promoName}
+                  </Typography>
+                )}
                 {(item.shoeBrand || item.shoeType || item.shoeColor || item.conditionNotes) && (
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                     {[item.shoeBrand, item.shoeType, item.shoeColor, item.conditionNotes]
@@ -371,7 +406,7 @@ export default function ReceiptDialog({
             </Box>
             {order.discount > 0 && (
               <Box sx={{ display: 'flex', justifyContent: 'space-between', color: 'error.main' }}>
-                <span>Diskon</span>
+                <span>{order.promoName ? `Diskon (${order.promoName})` : 'Diskon'}</span>
                 <span>-{formatRupiah(order.discount)}</span>
               </Box>
             )}

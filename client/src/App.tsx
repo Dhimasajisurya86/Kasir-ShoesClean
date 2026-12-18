@@ -13,6 +13,7 @@ import OrdersPage from './pages/OrdersPage';
 import CashbookPage from './pages/CashbookPage';
 import DebtsPage from './pages/DebtsPage';
 import ServicesPage from './pages/ServicesPage';
+import PromosPage from './pages/PromosPage';
 import CustomersPage from './pages/CustomersPage';
 import SettingsPage from './pages/SettingsPage';
 
@@ -156,6 +157,20 @@ export default function App() {
                 element={
                   hasMenuAccess(user, '/services') ? (
                     <ServicesPage
+                      user={user}
+                      masterOptions={masterOptions}
+                      onDataChanged={refreshAll}
+                    />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
+                }
+              />
+              <Route
+                path="/promos"
+                element={
+                  hasMenuAccess(user, '/promos') ? (
+                    <PromosPage
                       user={user}
                       masterOptions={masterOptions}
                       onDataChanged={refreshAll}

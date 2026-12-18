@@ -91,9 +91,35 @@ export interface Service {
   name: string;
   category: string;
   price: number;
+  promoPrice?: number | null;
+  activePromoName?: string;
   estimatedDays: number;
   description: string;
   isActive: boolean;
+}
+
+export type PromoType = 'SERVICE' | 'ORDER';
+export type PromoDiscountType = 'PERCENT' | 'FIXED';
+export type PromoTargetScope = 'ALL' | 'CATEGORY' | 'SERVICES';
+
+export interface Promo {
+  id: number;
+  name: string;
+  code: string;
+  promoType: PromoType;
+  discountType: PromoDiscountType;
+  discountValue: number;
+  maxDiscount: number;
+  targetScope: PromoTargetScope;
+  targetCategories: string;
+  targetServiceIds: string;
+  minQty: number;
+  minSubtotal: number;
+  startDate: string | null;
+  endDate: string | null;
+  isActive: boolean;
+  description: string;
+  createdAt: string;
 }
 
 export interface OrderItem {
@@ -106,6 +132,8 @@ export interface OrderItem {
   shoeColor: string;
   conditionNotes: string;
   qty: number;
+  originalPrice?: number;
+  promoName?: string;
   price: number;
   subtotal: number;
 }
@@ -132,6 +160,9 @@ export interface Order {
   paymentStatus: PaymentStatus;
   paymentMethod: PaymentMethod;
   subtotal: number;
+  promoId?: number | null;
+  promoName?: string;
+  promoDiscount?: number;
   discount: number;
   totalAmount: number;
   paidAmount: number;

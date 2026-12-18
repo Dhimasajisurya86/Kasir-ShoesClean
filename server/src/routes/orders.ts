@@ -2,6 +2,11 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { hasMenuAccess, requireMenu } from '../lib/auth';
 import {
+  calculateDiscountAmount,
+  isPromoValidNow,
+  resolveServicePromoPrice,
+} from '../lib/promo';
+import {
   buildOrderCode,
   normalizePhone,
   parseNonNegativeInt,
@@ -116,6 +121,7 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
       customerName,
       customerPhone,
       items,
+      promoId,
       discount = 0,
       paidAmount = 0,
       paymentMethod,
@@ -128,23 +134,42 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
       return;
     }
 
-    const parsedDiscount = parseNonNegativeInt(discount, 'Diskon');
+    const parsedManualDiscount = parseNonNegativeInt(discount, 'Diskon');
     const parsedPaidInput = parseNonNegativeInt(paidAmount, 'Jumlah bayar');
     const method = await resolvePaymentMethod(paymentMethod);
 
     const serviceIds = items
       .map((i: OrderItemInput) => i.serviceId)
       .filter((id): id is number => typeof id === 'number' && id > 0);
-    const dbServices = await prisma.service.findMany({
-      where: { id: { in: serviceIds } },
-    });
+    const [dbServices, allActivePromos] = await Promise.all([
+      prisma.service.findMany({ where: { id: { in: serviceIds } } }),
+      prisma.promo.findMany({ where: { isActive: true } }),
+    ]);
+
+    const now = new Date();
+    const validPromos = allActivePromos.filter((p) => isPromoValidNow(p, now));
+    const activeServicePromos = validPromos.filter((p) => p.promoType === 'SERVICE');
     const serviceMap = new Map(dbServices.map((s) => [s.id, s]));
 
     let maxDays = 1;
     const preparedItems = items.map((raw: OrderItemInput, idx: number) => {
       const qty = parsePositiveInt(raw.qty ?? 1, `Qty item #${idx + 1}`);
       const dbSvc = raw.serviceId ? serviceMap.get(Number(raw.serviceId)) : undefined;
-      const price = dbSvc ? dbSvc.price : parseNonNegativeInt(raw.price, `Harga item #${idx + 1}`);
+
+      let originalPrice = 0;
+      let price = 0;
+      let itemPromoName = '';
+
+      if (dbSvc) {
+        const resolved = resolveServicePromoPrice(dbSvc, activeServicePromos);
+        originalPrice = resolved.originalPrice;
+        price = resolved.finalPrice;
+        itemPromoName = resolved.finalPrice < resolved.originalPrice ? resolved.promoName : '';
+      } else {
+        price = parseNonNegativeInt(raw.price, `Harga item #${idx + 1}`);
+        originalPrice = price;
+      }
+
       const serviceName = dbSvc ? dbSvc.name : String(raw.serviceName || '').trim();
       if (!serviceName) {
         throw new Error(`Nama layanan item #${idx + 1} wajib diisi.`);
@@ -160,13 +185,52 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
         shoeColor: String(raw.shoeColor || '').trim(),
         conditionNotes: String(raw.conditionNotes || '').trim(),
         qty,
+        originalPrice,
+        promoName: itemPromoName,
         price,
         subtotal: price * qty,
       };
     });
 
     const subtotal = preparedItems.reduce((sum, i) => sum + i.subtotal, 0);
-    const totalAmount = Math.max(0, subtotal - parsedDiscount);
+    const totalQty = preparedItems.reduce((sum, i) => sum + i.qty, 0);
+
+    let appliedPromoId: number | null = null;
+    let appliedPromoName = '';
+    let promoDiscount = 0;
+
+    if (promoId) {
+      const orderPromo = validPromos.find(
+        (p) => p.id === Number(promoId) && p.promoType === 'ORDER'
+      );
+      if (!orderPromo) {
+        res.status(400).json({ error: 'Promo nota tidak ditemukan atau sudah tidak berlaku.' });
+        return;
+      }
+      if (orderPromo.minQty > 0 && totalQty < orderPromo.minQty) {
+        res.status(400).json({
+          error: `Promo "${orderPromo.name}" minimal ${orderPromo.minQty} pasang sepatu.`,
+        });
+        return;
+      }
+      if (orderPromo.minSubtotal > 0 && subtotal < orderPromo.minSubtotal) {
+        res.status(400).json({
+          error: `Promo "${orderPromo.name}" minimal belanja Rp ${orderPromo.minSubtotal.toLocaleString('id-ID')}.`,
+        });
+        return;
+      }
+      promoDiscount = calculateDiscountAmount(
+        subtotal,
+        orderPromo.discountType,
+        orderPromo.discountValue,
+        orderPromo.maxDiscount
+      );
+      appliedPromoId = orderPromo.id;
+      appliedPromoName = orderPromo.name;
+    }
+
+    const totalDiscount = Math.min(subtotal, promoDiscount + parsedManualDiscount);
+    const totalAmount = Math.max(0, subtotal - totalDiscount);
     const finalPaid = Math.min(parsedPaidInput, totalAmount);
 
     let paymentStatus = 'UNPAID';
@@ -239,7 +303,10 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
           paymentStatus,
           paymentMethod: method,
           subtotal,
-          discount: parsedDiscount,
+          promoId: appliedPromoId,
+          promoName: appliedPromoName,
+          promoDiscount,
+          discount: totalDiscount,
           totalAmount,
           paidAmount: finalPaid,
           estimatedDoneAt: estDate,

@@ -111,6 +111,23 @@ export function renderTemplate(template: string, vars: Record<string, string>): 
   return template.replace(/\{([a-z0-9_]+)\}/gi, (_, key) => vars[key] ?? '');
 }
 
+export function calculatePromoCut(
+  baseAmount: number,
+  discountType: 'PERCENT' | 'FIXED',
+  discountValue: number,
+  maxDiscount = 0
+): number {
+  if (baseAmount <= 0 || discountValue <= 0) return 0;
+  let cut = 0;
+  if (discountType === 'PERCENT') {
+    cut = Math.round((baseAmount * Math.min(100, discountValue)) / 100);
+    if (maxDiscount > 0) cut = Math.min(cut, maxDiscount);
+  } else {
+    cut = discountValue;
+  }
+  return Math.min(baseAmount, Math.max(0, cut));
+}
+
 export function buildWhatsAppOrderLink(
   order: Order,
   shop?: ShopSetting | null,
@@ -121,9 +138,11 @@ export function buildWhatsAppOrderLink(
   const itemLines = order.items
     .map(
       (item, idx) =>
-        `${idx + 1}. ${item.serviceName}${item.shoeBrand ? ` (${item.shoeBrand})` : ''} x${item.qty} = ${formatRupiah(item.subtotal)}`
+        `${idx + 1}. ${item.serviceName}${item.shoeBrand ? ` (${item.shoeBrand})` : ''} x${item.qty} = ${formatRupiah(item.subtotal)}${item.promoName ? ` [${item.promoName}]` : ''}`
     )
     .join('\n');
+
+  const discountLabel = order.promoName ? `Diskon (${order.promoName})` : 'Diskon';
 
   const vars: Record<string, string> = {
     toko: shop?.shopName || '',
@@ -133,7 +152,7 @@ export function buildWhatsAppOrderLink(
     tanggal: formatDateTime(order.createdAt),
     estimasi: formatDate(order.estimatedDoneAt),
     detail: itemLines,
-    diskon_baris: order.discount > 0 ? `Diskon: -${formatRupiah(order.discount)}\n` : '',
+    diskon_baris: order.discount > 0 ? `${discountLabel}: -${formatRupiah(order.discount)}\n` : '',
     total: formatRupiah(order.totalAmount),
     dibayar: formatRupiah(order.paidAmount),
     sisa: formatRupiah(remaining),

@@ -231,6 +231,9 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
                         </Typography>
                         <Chip size="small" label={stMeta.label} color={stMeta.color} />
                         <Chip size="small" variant="outlined" label={payMeta.label} color={payMeta.color} />
+                        {order.promoName && (
+                          <Chip size="small" color="error" variant="outlined" label={order.promoName} />
+                        )}
                       </Stack>
 
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
