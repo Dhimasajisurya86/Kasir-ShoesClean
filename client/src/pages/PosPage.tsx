@@ -7,10 +7,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Divider,
   IconButton,
   MenuItem,
@@ -25,10 +21,10 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import LocalOfferRoundedIcon from '@mui/icons-material/LocalOfferRounded';
 import AddAPhotoRoundedIcon from '@mui/icons-material/AddAPhotoRounded';
-import ZoomInRoundedIcon from '@mui/icons-material/ZoomInRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { compressShoePhoto } from '../lib/image';
+import { compressShoePhotos, MAX_SHOE_PHOTOS } from '../lib/image';
 import {
   calculatePromoCut,
   formatRupiah,
@@ -46,6 +42,7 @@ import type {
   ShopSetting,
 } from '../types';
 import ReceiptDialog from '../components/ReceiptDialog';
+import ShoePhotoGalleryDialog from '../components/ShoePhotoGalleryDialog';
 
 interface CartItem {
   key: string;
@@ -59,7 +56,7 @@ interface CartItem {
   shoeType: string;
   shoeColor: string;
   conditionNotes: string;
-  shoePhoto: string;
+  shoePhotos: string[];
 }
 
 interface PosPageProps {
@@ -101,9 +98,10 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
   const [notes, setNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const [processingPhotoKey, setProcessingPhotoKey] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
-  const [previewPhoto, setPreviewPhoto] = useState<{ title: string; url: string } | null>(null);
+  const [galleryModal, setGalleryModal] = useState<{ cartKey: string; index: number } | null>(null);
 
   useEffect(() => {
     if (!paymentMethod && paymentMethods.length > 0) {
@@ -203,20 +201,51 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
         shoeType: shoeTypes[0]?.code || '',
         shoeColor: '',
         conditionNotes: '',
-        shoePhoto: '',
+        shoePhotos: [],
       },
     ]);
   };
 
-  const handleSelectItemPhoto = async (key: string, file?: File) => {
-    if (!file) return;
+  const handleAddItemPhotos = async (key: string, files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const currentItem = cart.find((item) => item.key === key);
+    const existingCount = currentItem?.shoePhotos.length ?? 0;
+    if (existingCount >= MAX_SHOE_PHOTOS) {
+      setError(`Maksimal ${MAX_SHOE_PHOTOS} foto per item sepatu.`);
+      return;
+    }
+
     setError('');
+    setProcessingPhotoKey(key);
     try {
-      const compressed = await compressShoePhoto(file);
-      updateCartItem(key, { shoePhoto: compressed });
+      const { photos, truncated } = await compressShoePhotos(files, existingCount, MAX_SHOE_PHOTOS);
+      if (photos.length > 0) {
+        setCart((prev) =>
+          prev.map((item) =>
+            item.key === key
+              ? { ...item, shoePhotos: [...item.shoePhotos, ...photos].slice(0, MAX_SHOE_PHOTOS) }
+              : item
+          )
+        );
+      }
+      if (truncated > 0) {
+        setError(`Sebagian foto dilewati karena maksimal ${MAX_SHOE_PHOTOS} foto per item sepatu.`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memproses foto sepatu');
+    } finally {
+      setProcessingPhotoKey(null);
     }
+  };
+
+  const handleRemoveItemPhoto = (key: string, index: number) => {
+    setCart((prev) =>
+      prev.map((item) =>
+        item.key === key
+          ? { ...item, shoePhotos: item.shoePhotos.filter((_, idx) => idx !== index) }
+          : item
+      )
+    );
   };
 
   const updateCartItem = (key: string, patch: Partial<CartItem>) => {
@@ -278,7 +307,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
           shoeType: c.shoeType,
           shoeColor: c.shoeColor,
           conditionNotes: c.conditionNotes,
-          shoePhoto: c.shoePhoto,
+          shoePhotos: c.shoePhotos,
         })),
         ...(selectedOrderPromo ? { promoId: selectedOrderPromo.id } : {}),
         discount: manualDiscountNum,
@@ -537,92 +566,118 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
                         onChange={(e) => updateCartItem(item.key, { conditionNotes: e.target.value })}
                       />
 
-                      <Stack
-                        direction="row"
-                        spacing={1.25}
-                        useFlexGap
-                        sx={{ mt: 1.5, alignItems: 'center', flexWrap: 'wrap' }}
-                      >
-                        {item.shoePhoto && (
-                          <Box
-                            component="button"
-                            type="button"
-                            title="Klik untuk memperbesar foto"
-                            onClick={() =>
-                              setPreviewPhoto({
-                                title: item.shoeBrand
-                                  ? `${item.serviceName} — ${item.shoeBrand}`
-                                  : item.serviceName,
-                                url: item.shoePhoto,
-                              })
-                            }
-                            sx={{
-                              position: 'relative',
-                              width: 56,
-                              height: 56,
-                              p: 0,
-                              borderRadius: 1.5,
-                              overflow: 'hidden',
-                              border: '1px solid #CBD5E1',
-                              cursor: 'pointer',
-                              bgcolor: '#F8FAFC',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <Box
-                              component="img"
-                              src={item.shoePhoto}
-                              alt={`Foto ${item.shoeBrand || item.serviceName}`}
-                              sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                            />
-                            <Box
-                              sx={{
-                                position: 'absolute',
-                                right: 2,
-                                bottom: 2,
-                                bgcolor: 'rgba(15, 23, 42, 0.72)',
-                                color: '#fff',
-                                borderRadius: 1,
-                                width: 18,
-                                height: 18,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
-                              <ZoomInRoundedIcon sx={{ fontSize: 13 }} />
-                            </Box>
-                          </Box>
+                      <Stack spacing={1} sx={{ mt: 1.5 }}>
+                        {item.shoePhotos.length > 0 && (
+                          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                            {item.shoePhotos.map((photoUrl, photoIdx) => (
+                              <Box
+                                key={photoIdx}
+                                sx={{
+                                  position: 'relative',
+                                  width: 58,
+                                  height: 58,
+                                  borderRadius: 1.5,
+                                  overflow: 'hidden',
+                                  border: '1px solid #CBD5E1',
+                                  bgcolor: '#F8FAFC',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <Box
+                                  component="button"
+                                  type="button"
+                                  title={`Lihat foto ${photoIdx + 1}`}
+                                  onClick={() =>
+                                    setGalleryModal({ cartKey: item.key, index: photoIdx })
+                                  }
+                                  sx={{
+                                    width: '100%',
+                                    height: '100%',
+                                    p: 0,
+                                    border: 0,
+                                    bgcolor: 'transparent',
+                                    cursor: 'pointer',
+                                    display: 'block',
+                                  }}
+                                >
+                                  <Box
+                                    component="img"
+                                    src={photoUrl}
+                                    alt={`Foto ${photoIdx + 1} ${item.shoeBrand || item.serviceName}`}
+                                    sx={{
+                                      width: '100%',
+                                      height: '100%',
+                                      objectFit: 'cover',
+                                      display: 'block',
+                                    }}
+                                  />
+                                </Box>
+                                <IconButton
+                                  size="small"
+                                  aria-label={`Hapus foto ${photoIdx + 1}`}
+                                  onClick={() => handleRemoveItemPhoto(item.key, photoIdx)}
+                                  sx={{
+                                    position: 'absolute',
+                                    top: 2,
+                                    right: 2,
+                                    width: 18,
+                                    height: 18,
+                                    p: 0,
+                                    bgcolor: 'rgba(15, 23, 42, 0.72)',
+                                    color: '#fff',
+                                    '&:hover': { bgcolor: 'error.main' },
+                                  }}
+                                >
+                                  <CloseRoundedIcon sx={{ fontSize: 13 }} />
+                                </IconButton>
+                              </Box>
+                            ))}
+                          </Stack>
                         )}
 
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          component="label"
-                          startIcon={<AddAPhotoRoundedIcon />}
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          useFlexGap
+                          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                         >
-                          {item.shoePhoto ? 'Ganti Foto' : 'Upload Foto Sepatu (opsional)'}
-                          <input
-                            type="file"
-                            hidden
-                            accept="image/*"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              e.target.value = '';
-                              void handleSelectItemPhoto(item.key, file);
-                            }}
-                          />
-                        </Button>
+                          {item.shoePhotos.length < MAX_SHOE_PHOTOS && (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              component="label"
+                              disabled={processingPhotoKey === item.key}
+                              startIcon={<AddAPhotoRoundedIcon />}
+                            >
+                              {processingPhotoKey === item.key
+                                ? 'Memproses foto...'
+                                : item.shoePhotos.length > 0
+                                ? `Tambah Foto (${item.shoePhotos.length}/${MAX_SHOE_PHOTOS})`
+                                : 'Upload Foto Sepatu (bisa banyak)'}
+                              <input
+                                type="file"
+                                hidden
+                                accept="image/*"
+                                multiple
+                                onChange={(e) => {
+                                  const files = e.target.files;
+                                  void handleAddItemPhotos(item.key, files);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </Button>
+                          )}
 
-                        {item.shoePhoto && (
-                          <Button
-                            size="small"
-                            color="error"
-                            onClick={() => updateCartItem(item.key, { shoePhoto: '' })}
-                          >
-                            Hapus Foto
-                          </Button>
-                        )}
+                          {item.shoePhotos.length > 1 && (
+                            <Button
+                              size="small"
+                              color="error"
+                              onClick={() => updateCartItem(item.key, { shoePhotos: [] })}
+                            >
+                              Hapus Semua
+                            </Button>
+                          )}
+                        </Stack>
                       </Stack>
                     </Box>
                   ))}
@@ -887,36 +942,34 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
         onClose={() => setCreatedOrder(null)}
       />
 
-      <Dialog
-        open={Boolean(previewPhoto)}
-        onClose={() => setPreviewPhoto(null)}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle sx={{ fontWeight: 700 }}>{previewPhoto?.title || 'Foto Sepatu'}</DialogTitle>
-        <DialogContent dividers>
-          {previewPhoto && (
-            <Box
-              component="img"
-              src={previewPhoto.url}
-              alt={previewPhoto.title}
-              sx={{
-                width: '100%',
-                maxHeight: '70vh',
-                objectFit: 'contain',
-                borderRadius: 1.5,
-                bgcolor: '#F8FAFC',
-                display: 'block',
-              }}
-            />
-          )}
-        </DialogContent>
-        <DialogActions sx={{ px: 2.5, py: 2 }}>
-          <Button variant="contained" onClick={() => setPreviewPhoto(null)}>
-            Tutup
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {(() => {
+        const galleryItem = galleryModal
+          ? cart.find((c) => c.key === galleryModal.cartKey) || null
+          : null;
+        return (
+          <ShoePhotoGalleryDialog
+            open={Boolean(galleryItem)}
+            title={
+              galleryItem?.shoeBrand
+                ? `${galleryItem.serviceName} — ${galleryItem.shoeBrand}`
+                : galleryItem?.serviceName || 'Foto Sepatu'
+            }
+            photos={galleryItem?.shoePhotos || []}
+            initialIndex={galleryModal?.index ?? 0}
+            saving={Boolean(galleryItem && processingPhotoKey === galleryItem.key)}
+            onClose={() => setGalleryModal(null)}
+            onAddFiles={(files) => {
+              if (galleryItem) void handleAddItemPhotos(galleryItem.key, files);
+            }}
+            onRemoveAt={(idx) => {
+              if (galleryItem) handleRemoveItemPhoto(galleryItem.key, idx);
+            }}
+            onClearAll={() => {
+              if (galleryItem) updateCartItem(galleryItem.key, { shoePhotos: [] });
+            }}
+          />
+        );
+      })()}
     </Stack>
   );
 }

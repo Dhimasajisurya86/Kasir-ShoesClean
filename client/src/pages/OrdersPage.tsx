@@ -28,7 +28,7 @@ import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import AddAPhotoRoundedIcon from '@mui/icons-material/AddAPhotoRounded';
 import { api } from '../lib/api';
-import { compressShoePhoto } from '../lib/image';
+import { compressShoePhotos, MAX_SHOE_PHOTOS, parseShoePhotos } from '../lib/image';
 import {
   buildWhatsAppOrderLink,
   formatDate,
@@ -36,9 +36,10 @@ import {
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
 } from '../lib/format';
-import type { MasterOption, Order, OrderItem, OrderStatus, ShopSetting } from '../types';
+import type { MasterOption, Order, OrderStatus, ShopSetting } from '../types';
 import ReceiptDialog from '../components/ReceiptDialog';
 import PayOrderDialog from '../components/PayOrderDialog';
+import ShoePhotoGalleryDialog from '../components/ShoePhotoGalleryDialog';
 
 interface OrdersPageProps {
   shop: ShopSetting | null;
@@ -76,8 +77,12 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Shoe photo preview / upload modal
-  const [photoModal, setPhotoModal] = useState<{ order: Order; item: OrderItem } | null>(null);
+  // Shoe photo gallery / upload modal
+  const [photoModal, setPhotoModal] = useState<{
+    orderId: number;
+    itemId: number;
+    index: number;
+  } | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
 
   const loadOrders = async () => {
@@ -155,18 +160,12 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
     }
   };
 
-  const handlePhotoUpload = async (orderId: number, itemId: number, file?: File) => {
-    if (!file) return;
+  const saveItemPhotos = async (orderId: number, itemId: number, nextPhotos: string[]) => {
     setSavingPhoto(true);
     setError('');
     try {
-      const compressed = await compressShoePhoto(file);
-      const updated = await api.updateOrderItemPhoto(orderId, itemId, compressed);
+      const updated = await api.updateOrderItemPhotos(orderId, itemId, nextPhotos);
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-      const updatedItem = updated.items.find((it) => it.id === itemId);
-      if (updatedItem) {
-        setPhotoModal({ order: updated, item: updatedItem });
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan foto sepatu');
     } finally {
@@ -174,15 +173,36 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
     }
   };
 
-  const handleDeletePhoto = async (orderId: number, itemId: number) => {
+  const handlePhotoUpload = async (
+    orderId: number,
+    itemId: number,
+    existingPhotos: string[],
+    files: FileList | null
+  ) => {
+    if (!files || files.length === 0) return;
+    if (existingPhotos.length >= MAX_SHOE_PHOTOS) {
+      setError(`Maksimal ${MAX_SHOE_PHOTOS} foto per item sepatu.`);
+      return;
+    }
+
     setSavingPhoto(true);
     setError('');
     try {
-      const updated = await api.updateOrderItemPhoto(orderId, itemId, '');
-      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-      setPhotoModal(null);
+      const { photos, truncated } = await compressShoePhotos(
+        files,
+        existingPhotos.length,
+        MAX_SHOE_PHOTOS
+      );
+      if (photos.length > 0) {
+        const nextPhotos = [...existingPhotos, ...photos].slice(0, MAX_SHOE_PHOTOS);
+        const updated = await api.updateOrderItemPhotos(orderId, itemId, nextPhotos);
+        setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      }
+      if (truncated > 0) {
+        setError(`Sebagian foto dilewati karena maksimal ${MAX_SHOE_PHOTOS} foto per item sepatu.`);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus foto sepatu');
+      setError(err instanceof Error ? err.message : 'Gagal mengunggah foto sepatu');
     } finally {
       setSavingPhoto(false);
     }
@@ -280,61 +300,114 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
                       </Typography>
 
                       <Stack spacing={0.75} sx={{ mt: 1 }}>
-                        {order.items.map((item) => (
-                          <Stack
-                            key={item.id}
-                            direction="row"
-                            spacing={1}
-                            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-                            useFlexGap
-                          >
-                            {item.shoePhoto && (
-                              <Box
-                                component="button"
-                                type="button"
-                                title="Klik untuk melihat / ubah foto sepatu"
-                                onClick={() => setPhotoModal({ order, item })}
-                                sx={{
-                                  width: 44,
-                                  height: 44,
-                                  p: 0,
-                                  borderRadius: 1.5,
-                                  overflow: 'hidden',
-                                  border: '1px solid #CBD5E1',
-                                  cursor: 'pointer',
-                                  bgcolor: '#F8FAFC',
-                                  flexShrink: 0,
-                                }}
+                        {order.items.map((item) => {
+                          const photos = parseShoePhotos(item.shoePhoto);
+                          const visiblePhotos = photos.length > 4 ? photos.slice(0, 4) : photos;
+                          const hiddenCount = Math.max(0, photos.length - 4);
+
+                          return (
+                            <Stack
+                              key={item.id}
+                              direction="row"
+                              spacing={1}
+                              sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                              useFlexGap
+                            >
+                              {visiblePhotos.length > 0 && (
+                                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                                  {visiblePhotos.map((photoUrl, photoIdx) => {
+                                    const showMoreBadge = photoIdx === 3 && hiddenCount > 0;
+                                    return (
+                                      <Box
+                                        key={photoIdx}
+                                        component="button"
+                                        type="button"
+                                        title="Klik untuk melihat / mengelola foto sepatu"
+                                        onClick={() =>
+                                          setPhotoModal({
+                                            orderId: order.id,
+                                            itemId: item.id,
+                                            index: photoIdx,
+                                          })
+                                        }
+                                        sx={{
+                                          position: 'relative',
+                                          width: 44,
+                                          height: 44,
+                                          p: 0,
+                                          borderRadius: 1.5,
+                                          overflow: 'hidden',
+                                          border: '1px solid #CBD5E1',
+                                          cursor: 'pointer',
+                                          bgcolor: '#F8FAFC',
+                                          flexShrink: 0,
+                                        }}
+                                      >
+                                        <Box
+                                          component="img"
+                                          src={photoUrl}
+                                          alt={`Foto ${photoIdx + 1} ${item.shoeBrand || item.serviceName}`}
+                                          sx={{
+                                            width: '100%',
+                                            height: '100%',
+                                            objectFit: 'cover',
+                                            display: 'block',
+                                          }}
+                                        />
+                                        {showMoreBadge && (
+                                          <Box
+                                            sx={{
+                                              position: 'absolute',
+                                              inset: 0,
+                                              bgcolor: 'rgba(15, 23, 42, 0.65)',
+                                              color: '#fff',
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              justifyContent: 'center',
+                                              fontSize: 12,
+                                              fontWeight: 700,
+                                            }}
+                                          >
+                                            +{hiddenCount}
+                                          </Box>
+                                        )}
+                                      </Box>
+                                    );
+                                  })}
+                                </Stack>
+                              )}
+
+                              <Typography
+                                variant="body2"
+                                color="text.secondary"
+                                sx={{ flex: 1, minWidth: 160 }}
                               >
-                                <Box
-                                  component="img"
-                                  src={item.shoePhoto}
-                                  alt={`Foto ${item.shoeBrand || item.serviceName}`}
-                                  sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                />
-                              </Box>
-                            )}
-                            <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 160 }}>
-                              • {item.serviceName} x{item.qty}
-                              {item.shoeBrand ? ` — ${item.shoeBrand}` : ''}
-                              {item.shoeType ? ` [${item.shoeType}]` : ''}
-                              {item.shoeColor ? ` (${item.shoeColor})` : ''}
-                              {item.conditionNotes ? ` • ${item.conditionNotes}` : ''}
-                            </Typography>
-                            {!item.shoePhoto && (
+                                • {item.serviceName} x{item.qty}
+                                {item.shoeBrand ? ` — ${item.shoeBrand}` : ''}
+                                {item.shoeType ? ` [${item.shoeType}]` : ''}
+                                {item.shoeColor ? ` (${item.shoeColor})` : ''}
+                                {item.conditionNotes ? ` • ${item.conditionNotes}` : ''}
+                              </Typography>
+
                               <Button
                                 size="small"
                                 variant="text"
                                 color="inherit"
                                 startIcon={<AddAPhotoRoundedIcon sx={{ fontSize: 15 }} />}
-                                onClick={() => setPhotoModal({ order, item })}
+                                onClick={() =>
+                                  setPhotoModal({
+                                    orderId: order.id,
+                                    itemId: item.id,
+                                    index: 0,
+                                  })
+                                }
                                 sx={{ py: 0.25, px: 0.75, fontSize: 12, color: 'text.secondary' }}
                               >
-                                Foto
+                                {photos.length > 0 ? `Foto (${photos.length})` : 'Foto'}
                               </Button>
-                            )}
-                          </Stack>
-                        ))}
+                            </Stack>
+                          );
+                        })}
                       </Stack>
 
                       <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
@@ -532,96 +605,49 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
         </DialogActions>
       </Dialog>
 
-      <Dialog
-        open={Boolean(photoModal)}
-        onClose={() => !savingPhoto && setPhotoModal(null)}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          Foto Sepatu — {photoModal?.order.orderCode}
-        </DialogTitle>
-        <DialogContent dividers>
-          {photoModal && (
-            <Stack spacing={1.5}>
-              <Typography variant="body2" color="text.secondary">
-                {photoModal.item.serviceName} x{photoModal.item.qty}
-                {photoModal.item.shoeBrand ? ` — ${photoModal.item.shoeBrand}` : ''}
-                {photoModal.item.shoeColor ? ` (${photoModal.item.shoeColor})` : ''}
-              </Typography>
+      {(() => {
+        const activeOrder = photoModal
+          ? orders.find((o) => o.id === photoModal.orderId) || null
+          : null;
+        const activeItem = activeOrder
+          ? activeOrder.items.find((it) => it.id === photoModal?.itemId) || null
+          : null;
+        const activePhotos = activeItem ? parseShoePhotos(activeItem.shoePhoto) : [];
 
-              {photoModal.item.shoePhoto ? (
-                <Box
-                  component="img"
-                  src={photoModal.item.shoePhoto}
-                  alt={`Foto ${photoModal.item.shoeBrand || photoModal.item.serviceName}`}
-                  sx={{
-                    width: '100%',
-                    maxHeight: '65vh',
-                    objectFit: 'contain',
-                    borderRadius: 1.5,
-                    bgcolor: '#F8FAFC',
-                    display: 'block',
-                  }}
-                />
-              ) : (
-                <Box
-                  sx={{
-                    py: 6,
-                    textAlign: 'center',
-                    borderRadius: 1.5,
-                    border: '1px dashed #CBD5E1',
-                    bgcolor: '#F8FAFC',
-                  }}
-                >
-                  <Typography variant="body2" color="text.secondary">
-                    Belum ada foto sepatu untuk item ini.
-                  </Typography>
-                </Box>
-              )}
-            </Stack>
-          )}
-        </DialogContent>
-        <DialogActions sx={{ px: 2.5, py: 2, flexWrap: 'wrap', gap: 1 }}>
-          <Button onClick={() => setPhotoModal(null)} color="inherit" disabled={savingPhoto}>
-            Tutup
-          </Button>
-          {photoModal?.item.shoePhoto && (
-            <Button
-              color="error"
-              startIcon={<DeleteOutlineRoundedIcon />}
-              disabled={savingPhoto}
-              onClick={() => handleDeletePhoto(photoModal.order.id, photoModal.item.id)}
-            >
-              Hapus Foto
-            </Button>
-          )}
-          {photoModal && (
-            <Button
-              variant="contained"
-              component="label"
-              startIcon={<AddAPhotoRoundedIcon />}
-              disabled={savingPhoto}
-            >
-              {savingPhoto
-                ? 'Menyimpan...'
-                : photoModal.item.shoePhoto
-                ? 'Ganti Foto'
-                : 'Upload Foto'}
-              <input
-                type="file"
-                hidden
-                accept="image/*"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  void handlePhotoUpload(photoModal.order.id, photoModal.item.id, file);
-                }}
-              />
-            </Button>
-          )}
-        </DialogActions>
-      </Dialog>
+        return (
+          <ShoePhotoGalleryDialog
+            open={Boolean(activeOrder && activeItem)}
+            title={`Foto Sepatu — ${activeOrder?.orderCode || ''}`}
+            subtitle={
+              activeItem
+                ? `${activeItem.serviceName} x${activeItem.qty}${
+                    activeItem.shoeBrand ? ` — ${activeItem.shoeBrand}` : ''
+                  }${activeItem.shoeColor ? ` (${activeItem.shoeColor})` : ''}`
+                : ''
+            }
+            photos={activePhotos}
+            initialIndex={photoModal?.index ?? 0}
+            saving={savingPhoto}
+            onClose={() => setPhotoModal(null)}
+            onAddFiles={(files) => {
+              if (activeOrder && activeItem) {
+                void handlePhotoUpload(activeOrder.id, activeItem.id, activePhotos, files);
+              }
+            }}
+            onRemoveAt={(idx) => {
+              if (activeOrder && activeItem) {
+                const next = activePhotos.filter((_, i) => i !== idx);
+                void saveItemPhotos(activeOrder.id, activeItem.id, next);
+              }
+            }}
+            onClearAll={() => {
+              if (activeOrder && activeItem) {
+                void saveItemPhotos(activeOrder.id, activeItem.id, []);
+              }
+            }}
+          />
+        );
+      })()}
     </Stack>
   );
 }

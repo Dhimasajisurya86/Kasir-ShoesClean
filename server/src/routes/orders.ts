@@ -113,20 +113,53 @@ interface OrderItemInput {
   shoeColor?: string;
   conditionNotes?: string;
   shoePhoto?: string;
+  shoePhotos?: string[];
   qty?: number;
   price: number;
 }
 
-function normalizeShoePhoto(raw: unknown, label: string): string {
-  const val = String(raw || '').trim();
-  if (!val) return '';
-  if (!val.startsWith('data:image/')) {
-    throw new Error(`Format foto ${label} harus berupa gambar.`);
+const MAX_SHOE_PHOTOS_PER_ITEM = 10;
+
+function extractPhotoCandidates(rawSingle: unknown, rawList: unknown, label: string): string[] {
+  if (rawList !== undefined) {
+    if (!Array.isArray(rawList)) {
+      throw new Error(`Daftar foto ${label} tidak valid.`);
+    }
+    return rawList.map((v) => String(v || '').trim()).filter(Boolean);
   }
-  if (val.length > 1_500_000) {
-    throw new Error(`Ukuran foto ${label} terlalu besar (maks ~1 MB setelah kompresi).`);
+
+  const single = String(rawSingle || '').trim();
+  if (!single) return [];
+  if (single.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(single);
+      if (!Array.isArray(parsed)) {
+        throw new Error(`Format foto ${label} tidak valid.`);
+      }
+      return parsed.map((v) => String(v || '').trim()).filter(Boolean);
+    } catch {
+      throw new Error(`Format daftar foto ${label} tidak valid.`);
+    }
   }
-  return val;
+  return [single];
+}
+
+function normalizeShoePhotos(rawSingle: unknown, rawList: unknown, label: string): string {
+  const photos = extractPhotoCandidates(rawSingle, rawList, label);
+  if (photos.length === 0) return '';
+  if (photos.length > MAX_SHOE_PHOTOS_PER_ITEM) {
+    throw new Error(`Maksimal ${MAX_SHOE_PHOTOS_PER_ITEM} foto untuk ${label}.`);
+  }
+  for (let i = 0; i < photos.length; i += 1) {
+    const p = photos[i];
+    if (!p.startsWith('data:image/')) {
+      throw new Error(`Format foto ke-${i + 1} (${label}) harus berupa gambar.`);
+    }
+    if (p.length > 1_200_000) {
+      throw new Error(`Ukuran foto ke-${i + 1} (${label}) terlalu besar setelah kompresi.`);
+    }
+  }
+  return photos.length === 1 ? photos[0] : JSON.stringify(photos);
 }
 
 router.post('/', requireMenu('/pos'), async (req, res, next) => {
@@ -200,7 +233,7 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
         shoeType: String(raw.shoeType || '').trim(),
         shoeColor: String(raw.shoeColor || '').trim(),
         conditionNotes: String(raw.conditionNotes || '').trim(),
-        shoePhoto: normalizeShoePhoto(raw.shoePhoto, `item #${idx + 1}`),
+        shoePhoto: normalizeShoePhotos(raw.shoePhoto, raw.shoePhotos, `item #${idx + 1}`),
         qty,
         originalPrice,
         promoName: itemPromoName,
@@ -521,7 +554,7 @@ router.patch('/:id/items/:itemId/photo', requireMenu('/orders', '/pos'), async (
       return;
     }
 
-    const shoePhoto = normalizeShoePhoto(req.body.shoePhoto, 'sepatu');
+    const shoePhoto = normalizeShoePhotos(req.body.shoePhoto, req.body.shoePhotos, 'sepatu');
     await prisma.orderItem.update({
       where: { id: itemId },
       data: { shoePhoto },
