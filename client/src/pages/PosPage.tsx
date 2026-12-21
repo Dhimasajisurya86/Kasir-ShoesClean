@@ -7,6 +7,10 @@ import {
   Card,
   CardContent,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   IconButton,
   MenuItem,
@@ -20,8 +24,11 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import LocalOfferRoundedIcon from '@mui/icons-material/LocalOfferRounded';
+import AddAPhotoRoundedIcon from '@mui/icons-material/AddAPhotoRounded';
+import ZoomInRoundedIcon from '@mui/icons-material/ZoomInRounded';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
+import { compressShoePhoto } from '../lib/image';
 import {
   calculatePromoCut,
   formatRupiah,
@@ -52,6 +59,7 @@ interface CartItem {
   shoeType: string;
   shoeColor: string;
   conditionNotes: string;
+  shoePhoto: string;
 }
 
 interface PosPageProps {
@@ -95,6 +103,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<{ title: string; url: string } | null>(null);
 
   useEffect(() => {
     if (!paymentMethod && paymentMethods.length > 0) {
@@ -194,8 +203,20 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
         shoeType: shoeTypes[0]?.code || '',
         shoeColor: '',
         conditionNotes: '',
+        shoePhoto: '',
       },
     ]);
+  };
+
+  const handleSelectItemPhoto = async (key: string, file?: File) => {
+    if (!file) return;
+    setError('');
+    try {
+      const compressed = await compressShoePhoto(file);
+      updateCartItem(key, { shoePhoto: compressed });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memproses foto sepatu');
+    }
   };
 
   const updateCartItem = (key: string, patch: Partial<CartItem>) => {
@@ -257,6 +278,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
           shoeType: c.shoeType,
           shoeColor: c.shoeColor,
           conditionNotes: c.conditionNotes,
+          shoePhoto: c.shoePhoto,
         })),
         ...(selectedOrderPromo ? { promoId: selectedOrderPromo.id } : {}),
         discount: manualDiscountNum,
@@ -514,6 +536,94 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
                         value={item.conditionNotes}
                         onChange={(e) => updateCartItem(item.key, { conditionNotes: e.target.value })}
                       />
+
+                      <Stack
+                        direction="row"
+                        spacing={1.25}
+                        useFlexGap
+                        sx={{ mt: 1.5, alignItems: 'center', flexWrap: 'wrap' }}
+                      >
+                        {item.shoePhoto && (
+                          <Box
+                            component="button"
+                            type="button"
+                            title="Klik untuk memperbesar foto"
+                            onClick={() =>
+                              setPreviewPhoto({
+                                title: item.shoeBrand
+                                  ? `${item.serviceName} — ${item.shoeBrand}`
+                                  : item.serviceName,
+                                url: item.shoePhoto,
+                              })
+                            }
+                            sx={{
+                              position: 'relative',
+                              width: 56,
+                              height: 56,
+                              p: 0,
+                              borderRadius: 1.5,
+                              overflow: 'hidden',
+                              border: '1px solid #CBD5E1',
+                              cursor: 'pointer',
+                              bgcolor: '#F8FAFC',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Box
+                              component="img"
+                              src={item.shoePhoto}
+                              alt={`Foto ${item.shoeBrand || item.serviceName}`}
+                              sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                            />
+                            <Box
+                              sx={{
+                                position: 'absolute',
+                                right: 2,
+                                bottom: 2,
+                                bgcolor: 'rgba(15, 23, 42, 0.72)',
+                                color: '#fff',
+                                borderRadius: 1,
+                                width: 18,
+                                height: 18,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <ZoomInRoundedIcon sx={{ fontSize: 13 }} />
+                            </Box>
+                          </Box>
+                        )}
+
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          component="label"
+                          startIcon={<AddAPhotoRoundedIcon />}
+                        >
+                          {item.shoePhoto ? 'Ganti Foto' : 'Upload Foto Sepatu (opsional)'}
+                          <input
+                            type="file"
+                            hidden
+                            accept="image/*"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              void handleSelectItemPhoto(item.key, file);
+                            }}
+                          />
+                        </Button>
+
+                        {item.shoePhoto && (
+                          <Button
+                            size="small"
+                            color="error"
+                            onClick={() => updateCartItem(item.key, { shoePhoto: '' })}
+                          >
+                            Hapus Foto
+                          </Button>
+                        )}
+                      </Stack>
                     </Box>
                   ))}
                 </Stack>
@@ -776,6 +886,37 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
         masterOptions={masterOptions}
         onClose={() => setCreatedOrder(null)}
       />
+
+      <Dialog
+        open={Boolean(previewPhoto)}
+        onClose={() => setPreviewPhoto(null)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>{previewPhoto?.title || 'Foto Sepatu'}</DialogTitle>
+        <DialogContent dividers>
+          {previewPhoto && (
+            <Box
+              component="img"
+              src={previewPhoto.url}
+              alt={previewPhoto.title}
+              sx={{
+                width: '100%',
+                maxHeight: '70vh',
+                objectFit: 'contain',
+                borderRadius: 1.5,
+                bgcolor: '#F8FAFC',
+                display: 'block',
+              }}
+            />
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 2.5, py: 2 }}>
+          <Button variant="contained" onClick={() => setPreviewPhoto(null)}>
+            Tutup
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   );
 }

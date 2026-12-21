@@ -251,6 +251,11 @@ export const api = {
     }),
   deleteOrder: (id: number) =>
     request<{ deleted: boolean }>(`/orders/${id}`, { method: 'DELETE' }),
+  updateOrderItemPhoto: (orderId: number, itemId: number, shoePhoto: string) =>
+    request<Order>(`/orders/${orderId}/items/${itemId}/photo`, {
+      method: 'PATCH',
+      body: JSON.stringify({ shoePhoto }),
+    }),
 
   getTransactions: (params?: {
     type?: string;

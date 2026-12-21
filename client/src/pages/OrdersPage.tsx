@@ -26,7 +26,9 @@ import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import AddAPhotoRoundedIcon from '@mui/icons-material/AddAPhotoRounded';
 import { api } from '../lib/api';
+import { compressShoePhoto } from '../lib/image';
 import {
   buildWhatsAppOrderLink,
   formatDate,
@@ -34,7 +36,7 @@ import {
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
 } from '../lib/format';
-import type { MasterOption, Order, OrderStatus, ShopSetting } from '../types';
+import type { MasterOption, Order, OrderItem, OrderStatus, ShopSetting } from '../types';
 import ReceiptDialog from '../components/ReceiptDialog';
 import PayOrderDialog from '../components/PayOrderDialog';
 
@@ -73,6 +75,10 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Shoe photo preview / upload modal
+  const [photoModal, setPhotoModal] = useState<{ order: Order; item: OrderItem } | null>(null);
+  const [savingPhoto, setSavingPhoto] = useState(false);
 
   const loadOrders = async () => {
     setLoading(true);
@@ -146,6 +152,39 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
       setError(err instanceof Error ? err.message : 'Gagal menghapus order');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handlePhotoUpload = async (orderId: number, itemId: number, file?: File) => {
+    if (!file) return;
+    setSavingPhoto(true);
+    setError('');
+    try {
+      const compressed = await compressShoePhoto(file);
+      const updated = await api.updateOrderItemPhoto(orderId, itemId, compressed);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      const updatedItem = updated.items.find((it) => it.id === itemId);
+      if (updatedItem) {
+        setPhotoModal({ order: updated, item: updatedItem });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan foto sepatu');
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
+  const handleDeletePhoto = async (orderId: number, itemId: number) => {
+    setSavingPhoto(true);
+    setError('');
+    try {
+      const updated = await api.updateOrderItemPhoto(orderId, itemId, '');
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      setPhotoModal(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus foto sepatu');
+    } finally {
+      setSavingPhoto(false);
     }
   };
 
@@ -240,15 +279,61 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
                         {order.customer.name} • {order.customer.phone}
                       </Typography>
 
-                      <Stack spacing={0.25} sx={{ mt: 1 }}>
+                      <Stack spacing={0.75} sx={{ mt: 1 }}>
                         {order.items.map((item) => (
-                          <Typography key={item.id} variant="body2" color="text.secondary">
-                            • {item.serviceName} x{item.qty}
-                            {item.shoeBrand ? ` — ${item.shoeBrand}` : ''}
-                            {item.shoeType ? ` [${item.shoeType}]` : ''}
-                            {item.shoeColor ? ` (${item.shoeColor})` : ''}
-                            {item.conditionNotes ? ` • ${item.conditionNotes}` : ''}
-                          </Typography>
+                          <Stack
+                            key={item.id}
+                            direction="row"
+                            spacing={1}
+                            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                            useFlexGap
+                          >
+                            {item.shoePhoto && (
+                              <Box
+                                component="button"
+                                type="button"
+                                title="Klik untuk melihat / ubah foto sepatu"
+                                onClick={() => setPhotoModal({ order, item })}
+                                sx={{
+                                  width: 44,
+                                  height: 44,
+                                  p: 0,
+                                  borderRadius: 1.5,
+                                  overflow: 'hidden',
+                                  border: '1px solid #CBD5E1',
+                                  cursor: 'pointer',
+                                  bgcolor: '#F8FAFC',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <Box
+                                  component="img"
+                                  src={item.shoePhoto}
+                                  alt={`Foto ${item.shoeBrand || item.serviceName}`}
+                                  sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                />
+                              </Box>
+                            )}
+                            <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 160 }}>
+                              • {item.serviceName} x{item.qty}
+                              {item.shoeBrand ? ` — ${item.shoeBrand}` : ''}
+                              {item.shoeType ? ` [${item.shoeType}]` : ''}
+                              {item.shoeColor ? ` (${item.shoeColor})` : ''}
+                              {item.conditionNotes ? ` • ${item.conditionNotes}` : ''}
+                            </Typography>
+                            {!item.shoePhoto && (
+                              <Button
+                                size="small"
+                                variant="text"
+                                color="inherit"
+                                startIcon={<AddAPhotoRoundedIcon sx={{ fontSize: 15 }} />}
+                                onClick={() => setPhotoModal({ order, item })}
+                                sx={{ py: 0.25, px: 0.75, fontSize: 12, color: 'text.secondary' }}
+                              >
+                                Foto
+                              </Button>
+                            )}
+                          </Stack>
                         ))}
                       </Stack>
 
@@ -444,6 +529,97 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
           >
             {deleting ? 'Menghapus...' : 'Ya, Hapus Order'}
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(photoModal)}
+        onClose={() => !savingPhoto && setPhotoModal(null)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>
+          Foto Sepatu — {photoModal?.order.orderCode}
+        </DialogTitle>
+        <DialogContent dividers>
+          {photoModal && (
+            <Stack spacing={1.5}>
+              <Typography variant="body2" color="text.secondary">
+                {photoModal.item.serviceName} x{photoModal.item.qty}
+                {photoModal.item.shoeBrand ? ` — ${photoModal.item.shoeBrand}` : ''}
+                {photoModal.item.shoeColor ? ` (${photoModal.item.shoeColor})` : ''}
+              </Typography>
+
+              {photoModal.item.shoePhoto ? (
+                <Box
+                  component="img"
+                  src={photoModal.item.shoePhoto}
+                  alt={`Foto ${photoModal.item.shoeBrand || photoModal.item.serviceName}`}
+                  sx={{
+                    width: '100%',
+                    maxHeight: '65vh',
+                    objectFit: 'contain',
+                    borderRadius: 1.5,
+                    bgcolor: '#F8FAFC',
+                    display: 'block',
+                  }}
+                />
+              ) : (
+                <Box
+                  sx={{
+                    py: 6,
+                    textAlign: 'center',
+                    borderRadius: 1.5,
+                    border: '1px dashed #CBD5E1',
+                    bgcolor: '#F8FAFC',
+                  }}
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    Belum ada foto sepatu untuk item ini.
+                  </Typography>
+                </Box>
+              )}
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 2.5, py: 2, flexWrap: 'wrap', gap: 1 }}>
+          <Button onClick={() => setPhotoModal(null)} color="inherit" disabled={savingPhoto}>
+            Tutup
+          </Button>
+          {photoModal?.item.shoePhoto && (
+            <Button
+              color="error"
+              startIcon={<DeleteOutlineRoundedIcon />}
+              disabled={savingPhoto}
+              onClick={() => handleDeletePhoto(photoModal.order.id, photoModal.item.id)}
+            >
+              Hapus Foto
+            </Button>
+          )}
+          {photoModal && (
+            <Button
+              variant="contained"
+              component="label"
+              startIcon={<AddAPhotoRoundedIcon />}
+              disabled={savingPhoto}
+            >
+              {savingPhoto
+                ? 'Menyimpan...'
+                : photoModal.item.shoePhoto
+                ? 'Ganti Foto'
+                : 'Upload Foto'}
+              <input
+                type="file"
+                hidden
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  void handlePhotoUpload(photoModal.order.id, photoModal.item.id, file);
+                }}
+              />
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
     </Stack>

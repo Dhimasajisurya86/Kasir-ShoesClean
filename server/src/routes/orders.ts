@@ -112,8 +112,21 @@ interface OrderItemInput {
   shoeType?: string;
   shoeColor?: string;
   conditionNotes?: string;
+  shoePhoto?: string;
   qty?: number;
   price: number;
+}
+
+function normalizeShoePhoto(raw: unknown, label: string): string {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (!val.startsWith('data:image/')) {
+    throw new Error(`Format foto ${label} harus berupa gambar.`);
+  }
+  if (val.length > 1_500_000) {
+    throw new Error(`Ukuran foto ${label} terlalu besar (maks ~1 MB setelah kompresi).`);
+  }
+  return val;
 }
 
 router.post('/', requireMenu('/pos'), async (req, res, next) => {
@@ -187,6 +200,7 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
         shoeType: String(raw.shoeType || '').trim(),
         shoeColor: String(raw.shoeColor || '').trim(),
         conditionNotes: String(raw.conditionNotes || '').trim(),
+        shoePhoto: normalizeShoePhoto(raw.shoePhoto, `item #${idx + 1}`),
         qty,
         originalPrice,
         promoName: itemPromoName,
@@ -482,6 +496,42 @@ router.delete('/:id', requireMenu('/orders'), async (req, res, next) => {
     ]);
 
     res.json({ deleted: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/:id/items/:itemId/photo', requireMenu('/orders', '/pos'), async (req, res, next) => {
+  try {
+    const orderId = parsePositiveInt(req.params.id, 'ID order');
+    const itemId = parsePositiveInt(req.params.itemId, 'ID item');
+    const existingOrder = await prisma.order.findFirst({
+      where: { id: orderId, shopId: req.user!.shopId },
+    });
+    if (!existingOrder) {
+      res.status(404).json({ error: 'Order tidak ditemukan.' });
+      return;
+    }
+
+    const existingItem = await prisma.orderItem.findFirst({
+      where: { id: itemId, orderId },
+    });
+    if (!existingItem) {
+      res.status(404).json({ error: 'Item sepatu tidak ditemukan.' });
+      return;
+    }
+
+    const shoePhoto = normalizeShoePhoto(req.body.shoePhoto, 'sepatu');
+    await prisma.orderItem.update({
+      where: { id: itemId },
+      data: { shoePhoto },
+    });
+
+    const updated = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: { customer: true, items: true, transactions: true },
+    });
+    res.json(updated);
   } catch (err) {
     next(err);
   }
