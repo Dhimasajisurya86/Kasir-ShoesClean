@@ -17,6 +17,23 @@ const router = Router();
 
 const VALID_STATUSES = ['QUEUE', 'WASHING', 'DRYING', 'READY', 'COMPLETED', 'CANCELLED'];
 
+export const ORDER_ITEM_SUMMARY_SELECT = {
+  id: true,
+  orderId: true,
+  serviceId: true,
+  serviceName: true,
+  shoeBrand: true,
+  shoeType: true,
+  shoeColor: true,
+  conditionNotes: true,
+  photoCount: true,
+  qty: true,
+  originalPrice: true,
+  promoName: true,
+  price: true,
+  subtotal: true,
+} as const;
+
 async function resolvePaymentMethod(shopId: number, input: unknown): Promise<string> {
   const code = String(input || '').trim();
   if (code) {
@@ -60,7 +77,10 @@ router.get('/', async (req, res, next) => {
       },
       include: {
         customer: true,
-        items: true,
+        items: {
+          select: ORDER_ITEM_SUMMARY_SELECT,
+          orderBy: { id: 'asc' },
+        },
         transactions: {
           orderBy: { transactionDate: 'desc' },
         },
@@ -91,7 +111,10 @@ router.get('/:id', requireMenu('/orders', '/debts'), async (req, res, next) => {
       where: { id, shopId: req.user!.shopId },
       include: {
         customer: true,
-        items: true,
+        items: {
+          select: ORDER_ITEM_SUMMARY_SELECT,
+          orderBy: { id: 'asc' },
+        },
         transactions: { orderBy: { transactionDate: 'desc' } },
       },
     });
@@ -118,7 +141,7 @@ interface OrderItemInput {
   price: number;
 }
 
-const MAX_SHOE_PHOTOS_PER_ITEM = 10;
+const MAX_SHOE_PHOTOS_PER_ITEM = 8;
 
 function extractPhotoCandidates(rawSingle: unknown, rawList: unknown, label: string): string[] {
   if (rawList !== undefined) {
@@ -144,9 +167,8 @@ function extractPhotoCandidates(rawSingle: unknown, rawList: unknown, label: str
   return [single];
 }
 
-function normalizeShoePhotos(rawSingle: unknown, rawList: unknown, label: string): string {
-  const photos = extractPhotoCandidates(rawSingle, rawList, label);
-  if (photos.length === 0) return '';
+function serializeValidPhotos(photos: string[], label: string): { shoePhoto: string; photoCount: number } {
+  if (photos.length === 0) return { shoePhoto: '', photoCount: 0 };
   if (photos.length > MAX_SHOE_PHOTOS_PER_ITEM) {
     throw new Error(`Maksimal ${MAX_SHOE_PHOTOS_PER_ITEM} foto untuk ${label}.`);
   }
@@ -155,11 +177,24 @@ function normalizeShoePhotos(rawSingle: unknown, rawList: unknown, label: string
     if (!p.startsWith('data:image/')) {
       throw new Error(`Format foto ke-${i + 1} (${label}) harus berupa gambar.`);
     }
-    if (p.length > 1_200_000) {
-      throw new Error(`Ukuran foto ke-${i + 1} (${label}) terlalu besar setelah kompresi.`);
+    if (p.length > 450_000) {
+      throw new Error(`Ukuran foto ke-${i + 1} (${label}) terlalu besar.`);
     }
   }
-  return photos.length === 1 ? photos[0] : JSON.stringify(photos);
+  const serialized = photos.length === 1 ? photos[0] : JSON.stringify(photos);
+  if (serialized.length > 2_500_000) {
+    throw new Error(`Total ukuran foto ${label} melebihi batas penyimpanan item.`);
+  }
+  return { shoePhoto: serialized, photoCount: photos.length };
+}
+
+function normalizeShoePhotos(
+  rawSingle: unknown,
+  rawList: unknown,
+  label: string
+): { shoePhoto: string; photoCount: number } {
+  const photos = extractPhotoCandidates(rawSingle, rawList, label);
+  return serializeValidPhotos(photos, label);
 }
 
 router.post('/', requireMenu('/pos'), async (req, res, next) => {
@@ -226,6 +261,7 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
       if (dbSvc && dbSvc.estimatedDays > maxDays) {
         maxDays = dbSvc.estimatedDays;
       }
+      const photoData = normalizeShoePhotos(raw.shoePhoto, raw.shoePhotos, `item #${idx + 1}`);
       return {
         serviceId: dbSvc ? dbSvc.id : null,
         serviceName,
@@ -233,7 +269,8 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
         shoeType: String(raw.shoeType || '').trim(),
         shoeColor: String(raw.shoeColor || '').trim(),
         conditionNotes: String(raw.conditionNotes || '').trim(),
-        shoePhoto: normalizeShoePhotos(raw.shoePhoto, raw.shoePhotos, `item #${idx + 1}`),
+        shoePhoto: photoData.shoePhoto,
+        photoCount: photoData.photoCount,
         qty,
         originalPrice,
         promoName: itemPromoName,
@@ -371,7 +408,10 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
         },
         include: {
           customer: true,
-          items: true,
+          items: {
+            select: ORDER_ITEM_SUMMARY_SELECT,
+            orderBy: { id: 'asc' },
+          },
         },
       });
 
@@ -419,7 +459,10 @@ router.patch('/:id/status', requireMenu('/orders'), async (req, res, next) => {
     const updated = await prisma.order.update({
       where: { id },
       data: { status },
-      include: { customer: true, items: true },
+      include: {
+        customer: true,
+        items: { select: ORDER_ITEM_SUMMARY_SELECT, orderBy: { id: 'asc' } },
+      },
     });
     res.json(updated);
   } catch (err) {
@@ -445,7 +488,10 @@ router.patch('/:id', requireMenu('/orders'), async (req, res, next) => {
         ...(notes !== undefined ? { notes: String(notes).trim() } : {}),
         ...(estimatedDoneAt ? { estimatedDoneAt: new Date(estimatedDoneAt) } : {}),
       },
-      include: { customer: true, items: true },
+      include: {
+        customer: true,
+        items: { select: ORDER_ITEM_SUMMARY_SELECT, orderBy: { id: 'asc' } },
+      },
     });
     res.json(updated);
   } catch (err) {
@@ -488,7 +534,11 @@ router.post('/:id/pay', requireMenu('/orders', '/debts'), async (req, res, next)
           paymentStatus: newPaymentStatus,
           paymentMethod: method,
         },
-        include: { customer: true, items: true, transactions: true },
+        include: {
+          customer: true,
+          items: { select: ORDER_ITEM_SUMMARY_SELECT, orderBy: { id: 'asc' } },
+          transactions: true,
+        },
       });
 
       await tx.transaction.create({
@@ -534,37 +584,91 @@ router.delete('/:id', requireMenu('/orders'), async (req, res, next) => {
   }
 });
 
-router.patch('/:id/items/:itemId/photo', requireMenu('/orders', '/pos'), async (req, res, next) => {
+router.get('/:id/items/:itemId/photos', requireMenu('/orders', '/pos'), async (req, res, next) => {
   try {
     const orderId = parsePositiveInt(req.params.id, 'ID order');
     const itemId = parsePositiveInt(req.params.itemId, 'ID item');
     const existingOrder = await prisma.order.findFirst({
       where: { id: orderId, shopId: req.user!.shopId },
+      select: { id: true },
     });
     if (!existingOrder) {
       res.status(404).json({ error: 'Order tidak ditemukan.' });
       return;
     }
 
-    const existingItem = await prisma.orderItem.findFirst({
+    const item = await prisma.orderItem.findFirst({
       where: { id: itemId, orderId },
+      select: { id: true, shoePhoto: true, photoCount: true },
     });
+    if (!item) {
+      res.status(404).json({ error: 'Item sepatu tidak ditemukan.' });
+      return;
+    }
+
+    const photos = extractPhotoCandidates(item.shoePhoto, undefined, 'sepatu');
+    if (item.photoCount !== photos.length) {
+      await prisma.orderItem.update({
+        where: { id: itemId },
+        data: { photoCount: photos.length },
+      });
+    }
+
+    res.json({ itemId, photoCount: photos.length, photos });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/:id/items/:itemId/photo', requireMenu('/orders', '/pos'), async (req, res, next) => {
+  try {
+    const orderId = parsePositiveInt(req.params.id, 'ID order');
+    const itemId = parsePositiveInt(req.params.itemId, 'ID item');
+    const existingOrder = await prisma.order.findFirst({
+      where: { id: orderId, shopId: req.user!.shopId },
+      select: { id: true },
+    });
+    if (!existingOrder) {
+      res.status(404).json({ error: 'Order tidak ditemukan.' });
+      return;
+    }
+
+    const mode = req.body.mode === 'append' ? 'append' : 'replace';
+    const existingItem =
+      mode === 'append'
+        ? await prisma.orderItem.findFirst({
+            where: { id: itemId, orderId },
+            select: { id: true, shoePhoto: true },
+          })
+        : await prisma.orderItem.findFirst({
+            where: { id: itemId, orderId },
+            select: { id: true },
+          });
     if (!existingItem) {
       res.status(404).json({ error: 'Item sepatu tidak ditemukan.' });
       return;
     }
 
-    const shoePhoto = normalizeShoePhotos(req.body.shoePhoto, req.body.shoePhotos, 'sepatu');
+    const incoming = extractPhotoCandidates(req.body.shoePhoto, req.body.shoePhotos, 'sepatu');
+    const combined =
+      mode === 'append'
+        ? [
+            ...extractPhotoCandidates(
+              'shoePhoto' in existingItem ? existingItem.shoePhoto : '',
+              undefined,
+              'sepatu'
+            ),
+            ...incoming,
+          ]
+        : incoming;
+
+    const { shoePhoto, photoCount } = serializeValidPhotos(combined, 'sepatu');
     await prisma.orderItem.update({
       where: { id: itemId },
-      data: { shoePhoto },
+      data: { shoePhoto, photoCount },
     });
 
-    const updated = await prisma.order.findUnique({
-      where: { id: orderId },
-      include: { customer: true, items: true, transactions: true },
-    });
-    res.json(updated);
+    res.json({ itemId, photoCount, photos: combined });
   } catch (err) {
     next(err);
   }

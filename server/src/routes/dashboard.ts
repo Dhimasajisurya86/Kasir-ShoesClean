@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireMenu } from '../lib/auth';
+import { ORDER_ITEM_SUMMARY_SELECT } from './orders';
 
 const router = Router();
 router.use(requireMenu('/'));
@@ -65,7 +66,7 @@ router.get('/', async (req, res, next) => {
         },
         include: {
           customer: true,
-          items: true,
+          items: { select: ORDER_ITEM_SUMMARY_SELECT, orderBy: { id: 'asc' } },
         },
         orderBy: { createdAt: 'desc' },
         take: 6,

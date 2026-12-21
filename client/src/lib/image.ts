@@ -1,10 +1,37 @@
-export const MAX_SHOE_PHOTOS = 10;
+export const MAX_SHOE_PHOTOS = 8;
+
+function encodeCanvasCompact(
+  img: HTMLImageElement,
+  maxDim: number,
+  quality: number
+): string | null {
+  const ratio = Math.min(1, maxDim / Math.max(img.width, img.height));
+  const targetW = Math.max(1, Math.round(img.width * ratio));
+  const targetH = Math.max(1, Math.round(img.height * ratio));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  // Prefer WebP when supported by the browser for ~30-40% smaller uploads; otherwise JPEG
+  const webp = canvas.toDataURL('image/webp', quality);
+  if (webp.startsWith('data:image/webp')) {
+    return webp;
+  }
+  return canvas.toDataURL('image/jpeg', quality);
+}
 
 /**
- * Resize and compress a user-selected shoe photo in the browser so multi-photo uploads
- * stay fast, crisp (max 800px), and comfortably within serverless/DB payload limits.
+ * Resize and adaptively compress a shoe photo in the browser (WebP/JPEG, ~25-95 KB)
+ * so multi-photo uploads stay crisp and gentle on server/database bandwidth.
  */
-export async function compressShoePhoto(file: File, maxDim = 800, quality = 0.7): Promise<string> {
+export async function compressShoePhoto(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('File yang dipilih harus berupa gambar (JPG, PNG, atau WebP).');
   }
@@ -26,21 +53,16 @@ export async function compressShoePhoto(file: File, maxDim = 800, quality = 0.7)
     image.src = dataUrl;
   });
 
-  const ratio = Math.min(1, maxDim / Math.max(img.width, img.height));
-  const targetW = Math.max(1, Math.round(img.width * ratio));
-  const targetH = Math.max(1, Math.round(img.height * ratio));
+  let encoded = encodeCanvasCompact(img, 720, 0.62);
+  if (!encoded) return dataUrl;
 
-  const canvas = document.createElement('canvas');
-  canvas.width = targetW;
-  canvas.height = targetH;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return dataUrl;
-
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, targetW, targetH);
-  ctx.drawImage(img, 0, 0, targetW, targetH);
-
-  return canvas.toDataURL('image/jpeg', quality);
+  if (encoded.length > 130_000) {
+    encoded = encodeCanvasCompact(img, 720, 0.45) || encoded;
+  }
+  if (encoded.length > 180_000) {
+    encoded = encodeCanvasCompact(img, 560, 0.42) || encoded;
+  }
+  return encoded;
 }
 
 /**

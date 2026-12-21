@@ -28,7 +28,7 @@ import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import AddAPhotoRoundedIcon from '@mui/icons-material/AddAPhotoRounded';
 import { api } from '../lib/api';
-import { compressShoePhotos, MAX_SHOE_PHOTOS, parseShoePhotos } from '../lib/image';
+import { compressShoePhotos, MAX_SHOE_PHOTOS } from '../lib/image';
 import {
   buildWhatsAppOrderLink,
   formatDate,
@@ -36,7 +36,7 @@ import {
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
 } from '../lib/format';
-import type { MasterOption, Order, OrderStatus, ShopSetting } from '../types';
+import type { MasterOption, Order, OrderItem, OrderStatus, ShopSetting } from '../types';
 import ReceiptDialog from '../components/ReceiptDialog';
 import PayOrderDialog from '../components/PayOrderDialog';
 import ShoePhotoGalleryDialog from '../components/ShoePhotoGalleryDialog';
@@ -77,12 +77,14 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Shoe photo gallery / upload modal
+  // Shoe photo gallery / lazy-load cache & upload modal
   const [photoModal, setPhotoModal] = useState<{
     orderId: number;
     itemId: number;
     index: number;
   } | null>(null);
+  const [photoCache, setPhotoCache] = useState<Record<number, string[]>>({});
+  const [loadingPhotoItemId, setLoadingPhotoItemId] = useState<number | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
 
   const loadOrders = async () => {
@@ -160,12 +162,48 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
     }
   };
 
+  const updateOrderItemPhotoCount = (orderId: number, itemId: number, photoCount: number) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              items: o.items.map((it) => (it.id === itemId ? { ...it, photoCount } : it)),
+            }
+          : o
+      )
+    );
+  };
+
+  const openPhotoModal = async (orderId: number, item: OrderItem, initialIndex = 0) => {
+    setPhotoModal({ orderId, itemId: item.id, index: initialIndex });
+    const count = item.photoCount ?? 0;
+    if (count === 0) {
+      setPhotoCache((prev) => ({ ...prev, [item.id]: prev[item.id] ?? [] }));
+      return;
+    }
+    if (photoCache[item.id] !== undefined) return;
+
+    setLoadingPhotoItemId(item.id);
+    setError('');
+    try {
+      const res = await api.getOrderItemPhotos(orderId, item.id);
+      setPhotoCache((prev) => ({ ...prev, [item.id]: res.photos }));
+      updateOrderItemPhotoCount(orderId, item.id, res.photoCount);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat foto sepatu');
+    } finally {
+      setLoadingPhotoItemId((prev) => (prev === item.id ? null : prev));
+    }
+  };
+
   const saveItemPhotos = async (orderId: number, itemId: number, nextPhotos: string[]) => {
     setSavingPhoto(true);
     setError('');
     try {
-      const updated = await api.updateOrderItemPhotos(orderId, itemId, nextPhotos);
-      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      const res = await api.updateOrderItemPhotos(orderId, itemId, nextPhotos, 'replace');
+      setPhotoCache((prev) => ({ ...prev, [itemId]: res.photos }));
+      updateOrderItemPhotoCount(orderId, itemId, res.photoCount);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan foto sepatu');
     } finally {
@@ -194,9 +232,14 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
         MAX_SHOE_PHOTOS
       );
       if (photos.length > 0) {
-        const nextPhotos = [...existingPhotos, ...photos].slice(0, MAX_SHOE_PHOTOS);
-        const updated = await api.updateOrderItemPhotos(orderId, itemId, nextPhotos);
-        setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+        const res = await api.uploadOrderItemPhotosInChunks(
+          orderId,
+          itemId,
+          photos,
+          existingPhotos.length > 0 ? 'append' : 'replace'
+        );
+        setPhotoCache((prev) => ({ ...prev, [itemId]: res.photos }));
+        updateOrderItemPhotoCount(orderId, itemId, res.photoCount);
       }
       if (truncated > 0) {
         setError(`Sebagian foto dilewati karena maksimal ${MAX_SHOE_PHOTOS} foto per item sepatu.`);
@@ -301,9 +344,16 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
 
                       <Stack spacing={0.75} sx={{ mt: 1 }}>
                         {order.items.map((item) => {
-                          const photos = parseShoePhotos(item.shoePhoto);
-                          const visiblePhotos = photos.length > 4 ? photos.slice(0, 4) : photos;
-                          const hiddenCount = Math.max(0, photos.length - 4);
+                          const cachedPhotos = photoCache[item.id];
+                          const photoCount =
+                            cachedPhotos !== undefined ? cachedPhotos.length : item.photoCount ?? 0;
+                          const visiblePhotos =
+                            cachedPhotos && cachedPhotos.length > 4
+                              ? cachedPhotos.slice(0, 4)
+                              : cachedPhotos || [];
+                          const hiddenCount = cachedPhotos
+                            ? Math.max(0, cachedPhotos.length - 4)
+                            : 0;
 
                           return (
                             <Stack
@@ -323,13 +373,7 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
                                         component="button"
                                         type="button"
                                         title="Klik untuk melihat / mengelola foto sepatu"
-                                        onClick={() =>
-                                          setPhotoModal({
-                                            orderId: order.id,
-                                            itemId: item.id,
-                                            index: photoIdx,
-                                          })
-                                        }
+                                        onClick={() => void openPhotoModal(order.id, item, photoIdx)}
                                         sx={{
                                           position: 'relative',
                                           width: 44,
@@ -391,19 +435,18 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
 
                               <Button
                                 size="small"
-                                variant="text"
-                                color="inherit"
+                                variant={photoCount > 0 ? 'outlined' : 'text'}
+                                color={photoCount > 0 ? 'primary' : 'inherit'}
                                 startIcon={<AddAPhotoRoundedIcon sx={{ fontSize: 15 }} />}
-                                onClick={() =>
-                                  setPhotoModal({
-                                    orderId: order.id,
-                                    itemId: item.id,
-                                    index: 0,
-                                  })
-                                }
-                                sx={{ py: 0.25, px: 0.75, fontSize: 12, color: 'text.secondary' }}
+                                onClick={() => void openPhotoModal(order.id, item, 0)}
+                                sx={{
+                                  py: 0.25,
+                                  px: 1,
+                                  fontSize: 12,
+                                  color: photoCount > 0 ? undefined : 'text.secondary',
+                                }}
                               >
-                                {photos.length > 0 ? `Foto (${photos.length})` : 'Foto'}
+                                {photoCount > 0 ? `Lihat ${photoCount} Foto` : '+ Foto'}
                               </Button>
                             </Stack>
                           );
@@ -612,7 +655,8 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
         const activeItem = activeOrder
           ? activeOrder.items.find((it) => it.id === photoModal?.itemId) || null
           : null;
-        const activePhotos = activeItem ? parseShoePhotos(activeItem.shoePhoto) : [];
+        const activePhotos = activeItem ? photoCache[activeItem.id] || [] : [];
+        const isLoadingPhotos = Boolean(activeItem && loadingPhotoItemId === activeItem.id);
 
         return (
           <ShoePhotoGalleryDialog
@@ -627,6 +671,7 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
             }
             photos={activePhotos}
             initialIndex={photoModal?.index ?? 0}
+            loading={isLoadingPhotos}
             saving={savingPhoto}
             onClose={() => setPhotoModal(null)}
             onAddFiles={(files) => {

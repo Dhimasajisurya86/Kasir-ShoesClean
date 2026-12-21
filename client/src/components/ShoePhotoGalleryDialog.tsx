@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Box,
   Button,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -23,6 +24,7 @@ interface ShoePhotoGalleryDialogProps {
   photos: string[];
   initialIndex?: number;
   maxPhotos?: number;
+  loading?: boolean;
   saving?: boolean;
   onClose: () => void;
   onAddFiles?: (files: FileList | null) => void;
@@ -37,6 +39,7 @@ export default function ShoePhotoGalleryDialog({
   photos,
   initialIndex = 0,
   maxPhotos = MAX_SHOE_PHOTOS,
+  loading = false,
   saving = false,
   onClose,
   onAddFiles,
@@ -147,6 +150,22 @@ export default function ShoePhotoGalleryDialog({
                 </>
               )}
             </Box>
+          ) : loading ? (
+            <Box
+              sx={{
+                py: 6,
+                px: 2,
+                textAlign: 'center',
+                borderRadius: 1.5,
+                border: '1px dashed #CBD5E1',
+                bgcolor: '#F8FAFC',
+              }}
+            >
+              <CircularProgress size={30} sx={{ mb: 1.5 }} />
+              <Typography variant="body2" color="text.secondary">
+                Memuat foto sepatu dari server...
+              </Typography>
+            </Box>
           ) : (
             <Box
               sx={{
@@ -212,7 +231,7 @@ export default function ShoePhotoGalleryDialog({
           <Button
             color="error"
             onClick={onClearAll}
-            disabled={saving}
+            disabled={saving || loading}
           >
             Hapus Semua
           </Button>
@@ -223,7 +242,7 @@ export default function ShoePhotoGalleryDialog({
             color="error"
             variant="outlined"
             startIcon={<DeleteOutlineRoundedIcon />}
-            disabled={saving}
+            disabled={saving || loading}
             onClick={() => onRemoveAt(activeIndex)}
           >
             Hapus Foto Ini
@@ -235,7 +254,7 @@ export default function ShoePhotoGalleryDialog({
             variant="contained"
             component="label"
             startIcon={<AddAPhotoRoundedIcon />}
-            disabled={saving}
+            disabled={saving || loading}
           >
             {saving ? 'Menyimpan...' : 'Tambah Foto'}
             <input

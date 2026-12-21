@@ -251,11 +251,40 @@ export const api = {
     }),
   deleteOrder: (id: number) =>
     request<{ deleted: boolean }>(`/orders/${id}`, { method: 'DELETE' }),
-  updateOrderItemPhotos: (orderId: number, itemId: number, shoePhotos: string[]) =>
-    request<Order>(`/orders/${orderId}/items/${itemId}/photo`, {
-      method: 'PATCH',
-      body: JSON.stringify({ shoePhotos }),
-    }),
+  getOrderItemPhotos: (orderId: number, itemId: number) =>
+    request<{ itemId: number; photoCount: number; photos: string[] }>(
+      `/orders/${orderId}/items/${itemId}/photos`
+    ),
+  updateOrderItemPhotos: (
+    orderId: number,
+    itemId: number,
+    shoePhotos: string[],
+    mode: 'replace' | 'append' = 'replace'
+  ) =>
+    request<{ itemId: number; photoCount: number; photos: string[] }>(
+      `/orders/${orderId}/items/${itemId}/photo`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ shoePhotos, mode }),
+      }
+    ),
+  uploadOrderItemPhotosInChunks: async (
+    orderId: number,
+    itemId: number,
+    photos: string[],
+    initialMode: 'replace' | 'append' = 'replace',
+    onProgress?: (uploaded: number, total: number) => void
+  ) => {
+    const chunkSize = 2;
+    let lastResult = { itemId, photoCount: 0, photos: [] as string[] };
+    for (let i = 0; i < photos.length; i += chunkSize) {
+      const batch = photos.slice(i, i + chunkSize);
+      const mode = i === 0 ? initialMode : 'append';
+      lastResult = await api.updateOrderItemPhotos(orderId, itemId, batch, mode);
+      onProgress?.(Math.min(i + batch.length, photos.length), photos.length);
+    }
+    return lastResult;
+  },
 
   getTransactions: (params?: {
     type?: string;

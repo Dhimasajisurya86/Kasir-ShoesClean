@@ -98,6 +98,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
   const [notes, setNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const [submitStatusText, setSubmitStatusText] = useState('');
   const [processingPhotoKey, setProcessingPhotoKey] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
@@ -293,12 +294,15 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
     }
 
     setSubmitting(true);
+    setSubmitStatusText('Menyimpan order...');
+    const cartSnapshot = [...cart];
     try {
+      // Create the order first with zero heavy photo payload so checkout is fast and light
       const order = await api.createOrder({
         ...(customerMode === 'existing' && selectedCustomer
           ? { customerId: selectedCustomer.id }
           : { customerName: customerName.trim(), customerPhone: customerPhone.trim() }),
-        items: cart.map((c) => ({
+        items: cartSnapshot.map((c) => ({
           serviceId: c.serviceId,
           serviceName: c.serviceName,
           price: c.price,
@@ -307,7 +311,6 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
           shoeType: c.shoeType,
           shoeColor: c.shoeColor,
           conditionNotes: c.conditionNotes,
-          shoePhotos: c.shoePhotos,
         })),
         ...(selectedOrderPromo ? { promoId: selectedOrderPromo.id } : {}),
         discount: manualDiscountNum,
@@ -316,6 +319,37 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
         ...(estimatedDoneAt ? { estimatedDoneAt: `${estimatedDoneAt}T12:00:00` } : {}),
         notes,
       });
+
+      const totalPhotos = cartSnapshot.reduce((sum, c) => sum + c.shoePhotos.length, 0);
+      if (totalPhotos > 0) {
+        let uploadedSoFar = 0;
+        try {
+          for (let idx = 0; idx < cartSnapshot.length; idx += 1) {
+            const itemPhotos = cartSnapshot[idx].shoePhotos;
+            const createdItem = order.items[idx];
+            if (itemPhotos.length === 0 || !createdItem) continue;
+
+            await api.uploadOrderItemPhotosInChunks(
+              order.id,
+              createdItem.id,
+              itemPhotos,
+              'replace',
+              (doneInItem) => {
+                setSubmitStatusText(
+                  `Mengunggah foto (${uploadedSoFar + doneInItem}/${totalPhotos})...`
+                );
+              }
+            );
+            uploadedSoFar += itemPhotos.length;
+          }
+        } catch (photoErr) {
+          setError(
+            `Order ${order.orderCode} berhasil tersimpan, tetapi sebagian foto gagal diunggah: ${
+              photoErr instanceof Error ? photoErr.message : 'kesalahan jaringan'
+            }. Anda bisa melengkapinya di menu Antrean & Order.`
+          );
+        }
+      }
 
       setCreatedOrder(order);
       setCart([]);
@@ -333,6 +367,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
       setError(err instanceof Error ? err.message : 'Gagal membuat order');
     } finally {
       setSubmitting(false);
+      setSubmitStatusText('');
     }
   };
 
@@ -927,7 +962,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
                 onClick={handleSubmit}
                 sx={{ py: 1.3, fontWeight: 700 }}
               >
-                {submitting ? 'Menyimpan...' : 'Simpan Order & Buat Nota'}
+                {submitting ? submitStatusText || 'Menyimpan...' : 'Simpan Order & Buat Nota'}
               </Button>
             </Stack>
           </CardContent>

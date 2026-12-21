@@ -129,6 +129,7 @@ model OrderItem {
   originalPrice  Int      @default(0)
   promoName      String   @default("")
   shoePhoto      String   @default("")
+  photoCount     Int      @default(0)
   price          Int
   subtotal       Int
 }

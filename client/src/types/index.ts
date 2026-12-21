@@ -156,6 +156,7 @@ export interface OrderItem {
   originalPrice?: number;
   promoName?: string;
   shoePhoto?: string;
+  photoCount?: number;
   price: number;
   subtotal: number;
 }
