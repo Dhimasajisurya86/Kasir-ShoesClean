@@ -6,6 +6,7 @@ import { ensureInitialData } from './lib/bootstrap';
 import { requireAuth } from './lib/auth';
 import authRoutes from './routes/auth';
 import usersRoutes from './routes/users';
+import superadminRoutes from './routes/superadmin';
 import dashboardRoutes from './routes/dashboard';
 import servicesRoutes from './routes/services';
 import promosRoutes from './routes/promos';
@@ -60,6 +61,7 @@ app.use('/api/auth', authRoutes);
 
 // Protected API routes (require valid login token)
 app.use('/api/users', requireAuth, usersRoutes);
+app.use('/api/superadmin', requireAuth, superadminRoutes);
 app.use('/api/dashboard', requireAuth, dashboardRoutes);
 app.use('/api/services', requireAuth, servicesRoutes);
 app.use('/api/promos', requireAuth, promosRoutes);

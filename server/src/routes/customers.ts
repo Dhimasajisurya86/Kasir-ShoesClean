@@ -7,8 +7,10 @@ const router = Router();
 
 router.get('/', requireMenu('/pos', '/customers'), async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     const q = String(req.query.q || '').trim().toLowerCase();
     const customers = await prisma.customer.findMany({
+      where: { shopId },
       include: {
         orders: {
           where: { status: { not: 'CANCELLED' } },
@@ -61,6 +63,7 @@ router.post('/', requireMenu('/customers'), async (req, res, next) => {
     }
     const customer = await prisma.customer.create({
       data: {
+        shopId: req.user!.shopId,
         name: name.trim(),
         phone: normalizePhone(phone),
         notes: String(notes || '').trim(),
@@ -75,6 +78,14 @@ router.post('/', requireMenu('/customers'), async (req, res, next) => {
 router.put('/:id', requireMenu('/customers'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID pelanggan');
+    const existing = await prisma.customer.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Pelanggan tidak ditemukan.' });
+      return;
+    }
+
     const { name, phone, notes } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'Nama pelanggan wajib diisi.' });
@@ -101,6 +112,13 @@ router.put('/:id', requireMenu('/customers'), async (req, res, next) => {
 router.delete('/:id', requireMenu('/customers'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID pelanggan');
+    const existing = await prisma.customer.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Pelanggan tidak ditemukan.' });
+      return;
+    }
     const orderCount = await prisma.order.count({ where: { customerId: id } });
     if (orderCount > 0) {
       res.status(400).json({

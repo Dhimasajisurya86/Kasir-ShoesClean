@@ -8,14 +8,18 @@ const router = Router();
 
 router.get('/', requireMenu('/pos', '/services', '/promos'), async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     const activeOnly = req.query.activeOnly === 'true';
     const [services, promos] = await Promise.all([
       prisma.service.findMany({
-        where: activeOnly ? { isActive: true } : undefined,
+        where: {
+          shopId,
+          ...(activeOnly ? { isActive: true } : {}),
+        },
         orderBy: [{ isActive: 'desc' }, { category: 'asc' }, { price: 'asc' }],
       }),
       prisma.promo.findMany({
-        where: { isActive: true, promoType: 'SERVICE' },
+        where: { shopId, isActive: true, promoType: 'SERVICE' },
       }),
     ]);
 
@@ -49,6 +53,7 @@ router.post('/', requireAdmin, async (req, res, next) => {
 
     const service = await prisma.service.create({
       data: {
+        shopId: req.user!.shopId,
         name: name.trim(),
         category: String(category || 'Cuci').trim(),
         price: parsedPrice,
@@ -66,8 +71,15 @@ router.post('/', requireAdmin, async (req, res, next) => {
 router.put('/:id', requireAdmin, async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID layanan');
-    const { name, category, price, estimatedDays, description, isActive } = req.body;
+    const existing = await prisma.service.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Layanan tidak ditemukan.' });
+      return;
+    }
 
+    const { name, category, price, estimatedDays, description, isActive } = req.body;
     if (!name || typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'Nama layanan wajib diisi.' });
       return;
@@ -95,6 +107,14 @@ router.put('/:id', requireAdmin, async (req, res, next) => {
 router.delete('/:id', requireAdmin, async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID layanan');
+    const existing = await prisma.service.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Layanan tidak ditemukan.' });
+      return;
+    }
+
     const usageCount = await prisma.orderItem.count({ where: { serviceId: id } });
     if (usageCount > 0) {
       const updated = await prisma.service.update({

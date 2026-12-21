@@ -16,9 +16,11 @@ export const ALL_MENU_PATHS = [
 
 export interface AuthUser {
   id: number;
+  shopId: number;
   username: string;
   name: string;
   role: 'ADMIN' | 'CASHIER';
+  isSuperAdmin: boolean;
   allowedMenus: string[];
 }
 
@@ -80,6 +82,29 @@ export function requireMenu(...paths: string[]) {
   };
 }
 
+export function checkShopAccess(
+  shop: { planStatus: string; trialEndsAt: Date | null },
+  isSuperAdmin: boolean
+): { allowed: boolean; error?: string; code?: string } {
+  if (isSuperAdmin) return { allowed: true };
+  if (shop.planStatus === 'SUSPENDED') {
+    return {
+      allowed: false,
+      code: 'SHOP_SUSPENDED',
+      error: 'Toko Anda sedang dinonaktifkan. Hubungi pemilik aplikasi untuk mengaktifkan kembali.',
+    };
+  }
+  if (shop.planStatus === 'TRIAL' && shop.trialEndsAt && new Date() > shop.trialEndsAt) {
+    return {
+      allowed: false,
+      code: 'TRIAL_EXPIRED',
+      error:
+        'Masa trial gratis 14 hari untuk toko Anda telah berakhir. Hubungi pemilik aplikasi untuk aktivasi penuh.',
+    };
+  }
+  return { allowed: true };
+}
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -98,15 +123,19 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 
 interface TokenPayload {
   id: number;
+  shopId: number;
   username: string;
   name: string;
   role: 'ADMIN' | 'CASHIER';
   exp: number;
 }
 
-export function signToken(user: Pick<AuthUser, 'id' | 'username' | 'name' | 'role'>): string {
+export function signToken(
+  user: Pick<AuthUser, 'id' | 'shopId' | 'username' | 'name' | 'role'>
+): string {
   const payload: TokenPayload = {
     id: user.id,
+    shopId: user.shopId,
     username: user.username,
     name: user.name,
     role: user.role,
@@ -162,11 +191,19 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       where: { id: decoded.id },
       select: {
         id: true,
+        shopId: true,
         username: true,
         name: true,
         role: true,
+        isSuperAdmin: true,
         allowedMenus: true,
         isActive: true,
+        shop: {
+          select: {
+            planStatus: true,
+            trialEndsAt: true,
+          },
+        },
       },
     });
 
@@ -175,12 +212,20 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return;
     }
 
+    const shopCheck = checkShopAccess(dbUser.shop, dbUser.isSuperAdmin);
+    if (!shopCheck.allowed) {
+      res.status(403).json({ error: shopCheck.error, code: shopCheck.code });
+      return;
+    }
+
     const role: 'ADMIN' | 'CASHIER' = dbUser.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
     req.user = {
       id: dbUser.id,
+      shopId: dbUser.shopId,
       username: dbUser.username,
       name: dbUser.name,
       role,
+      isSuperAdmin: dbUser.isSuperAdmin,
       allowedMenus: parseAllowedMenus(dbUser.allowedMenus, role),
     };
     next();
@@ -191,7 +236,15 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (!req.user || req.user.role !== 'ADMIN') {
-    res.status(403).json({ error: 'Akses khusus Admin.' });
+    res.status(403).json({ error: 'Akses khusus Admin toko.' });
+    return;
+  }
+  next();
+}
+
+export function requireSuperAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!req.user || !req.user.isSuperAdmin) {
+    res.status(403).json({ error: 'Akses khusus Superadmin pemilik aplikasi.' });
     return;
   }
   next();

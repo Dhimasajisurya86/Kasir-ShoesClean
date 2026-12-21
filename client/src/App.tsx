@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { theme } from './theme';
 import { api, getAuthToken, setAuthToken, setUnauthorizedHandler } from './lib/api';
 import { getDefaultHomePath, hasMenuAccess } from './lib/format';
-import type { AuthUser, HealthStatus, MasterOption, ShopSetting } from './types';
+import type { AuthUser, HealthStatus, MasterOption, ShopSetting, ShopSummary } from './types';
 import AppLayout from './components/AppLayout';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
@@ -16,9 +16,11 @@ import ServicesPage from './pages/ServicesPage';
 import PromosPage from './pages/PromosPage';
 import CustomersPage from './pages/CustomersPage';
 import SettingsPage from './pages/SettingsPage';
+import SuperadminPage from './pages/SuperadminPage';
 
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [shopSummary, setShopSummary] = useState<ShopSummary | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [shop, setShop] = useState<ShopSetting | null>(null);
   const [masterOptions, setMasterOptions] = useState<MasterOption[]>([]);
@@ -27,6 +29,7 @@ export default function App() {
   const handleLogout = useCallback(() => {
     setAuthToken(null);
     setUser(null);
+    setShopSummary(null);
     setShop(null);
     setMasterOptions([]);
     setHealth(null);
@@ -39,6 +42,7 @@ export default function App() {
       .getMe()
       .then((res) => {
         setUser(res.user);
+        setShopSummary(res.shopSummary);
         setHealth({ ok: true, service: 'kasir-cuci-sepatu-api', stats: res.stats });
       })
       .catch(() => {});
@@ -55,6 +59,7 @@ export default function App() {
       .getMe()
       .then((res) => {
         setUser(res.user);
+        setShopSummary(res.shopSummary);
         setHealth({ ok: true, service: 'kasir-cuci-sepatu-api', stats: res.stats });
         api.getSettings().then(setShop).catch(() => {});
         api.getMasterOptions().then(setMasterOptions).catch(() => {});
@@ -66,8 +71,9 @@ export default function App() {
       .finally(() => setCheckingAuth(false));
   }, [handleLogout]);
 
-  const handleLoginSuccess = (loggedInUser: AuthUser) => {
+  const handleLoginSuccess = (loggedInUser: AuthUser, summary?: ShopSummary | null) => {
     setUser(loggedInUser);
+    if (summary) setShopSummary(summary);
     refreshAll();
   };
 
@@ -84,7 +90,13 @@ export default function App() {
         <LoginPage onSuccess={handleLoginSuccess} />
       ) : (
         <BrowserRouter>
-          <AppLayout shop={shop} health={health} user={user} onLogout={handleLogout}>
+          <AppLayout
+            shop={shop}
+            shopSummary={shopSummary}
+            health={health}
+            user={user}
+            onLogout={handleLogout}
+          >
             <Routes>
               <Route
                 path="/"
@@ -204,6 +216,16 @@ export default function App() {
                       }}
                       onDataChanged={refreshAll}
                     />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
+                }
+              />
+              <Route
+                path="/superadmin"
+                element={
+                  user.isSuperAdmin ? (
+                    <SuperadminPage />
                   ) : (
                     <Navigate to={defaultHome} replace />
                   )

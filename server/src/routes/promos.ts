@@ -82,6 +82,7 @@ router.get('/', requireMenu('/pos', '/promos'), async (req, res, next) => {
   try {
     const activeOnly = req.query.activeOnly === 'true';
     const promos = await prisma.promo.findMany({
+      where: { shopId: req.user!.shopId },
       orderBy: [{ isActive: 'desc' }, { promoType: 'asc' }, { id: 'desc' }],
     });
     const now = new Date();
@@ -95,7 +96,12 @@ router.get('/', requireMenu('/pos', '/promos'), async (req, res, next) => {
 router.post('/', requireAdmin, async (req, res, next) => {
   try {
     const data = serializePromoPayload(req.body);
-    const created = await prisma.promo.create({ data });
+    const created = await prisma.promo.create({
+      data: {
+        shopId: req.user!.shopId,
+        ...data,
+      },
+    });
     res.status(201).json(created);
   } catch (err) {
     next(err);
@@ -105,6 +111,13 @@ router.post('/', requireAdmin, async (req, res, next) => {
 router.put('/:id', requireAdmin, async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID promo');
+    const existing = await prisma.promo.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Promo tidak ditemukan.' });
+      return;
+    }
     const data = serializePromoPayload(req.body);
     const updated = await prisma.promo.update({
       where: { id },
@@ -119,7 +132,9 @@ router.put('/:id', requireAdmin, async (req, res, next) => {
 router.patch('/:id/toggle', requireAdmin, async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID promo');
-    const existing = await prisma.promo.findUnique({ where: { id } });
+    const existing = await prisma.promo.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
     if (!existing) {
       res.status(404).json({ error: 'Promo tidak ditemukan.' });
       return;
@@ -137,6 +152,13 @@ router.patch('/:id/toggle', requireAdmin, async (req, res, next) => {
 router.delete('/:id', requireAdmin, async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID promo');
+    const existing = await prisma.promo.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Promo tidak ditemukan.' });
+      return;
+    }
     await prisma.promo.delete({ where: { id } });
     res.json({ deleted: true });
   } catch (err) {

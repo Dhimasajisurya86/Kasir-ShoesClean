@@ -13,6 +13,8 @@ import type {
   Promo,
   Service,
   ShopSetting,
+  ShopSummary,
+  SuperadminShop,
   Transaction,
   TransactionType,
   UserAccount,
@@ -64,7 +66,7 @@ async function request<T>(path: string, options?: RequestInit, skipAuthRedirect 
 export const api = {
   getBranding: () => request<BrandingInfo>('/auth/branding', undefined, true),
   login: (payload: { username: string; password: string }) =>
-    request<{ token: string; user: AuthUser }>(
+    request<{ token: string; user: AuthUser; shopSummary: ShopSummary }>(
       '/auth/login',
       {
         method: 'POST',
@@ -72,7 +74,25 @@ export const api = {
       },
       true
     ),
-  getMe: () => request<{ user: AuthUser; stats: HealthStatus['stats'] }>('/auth/me'),
+  registerTrial: (payload: {
+    shopName: string;
+    ownerName: string;
+    phone?: string;
+    username: string;
+    password: string;
+  }) =>
+    request<{ token: string; user: AuthUser; shopSummary: ShopSummary }>(
+      '/auth/register-trial',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      true
+    ),
+  getMe: () =>
+    request<{ user: AuthUser; shopSummary: ShopSummary | null; stats: HealthStatus['stats'] }>(
+      '/auth/me'
+    ),
   changePassword: (payload: { currentPassword: string; newPassword: string }) =>
     request<{ ok: boolean }>('/auth/change-password', {
       method: 'POST',
@@ -107,6 +127,15 @@ export const api = {
     }),
   deleteUser: (id: number) =>
     request<{ deleted: boolean }>(`/users/${id}`, { method: 'DELETE' }),
+
+  getSuperadminShops: () => request<SuperadminShop[]>('/superadmin/shops'),
+  updateSuperadminShop: (id: number, payload: { planStatus?: string; extendDays?: number }) =>
+    request<ShopSetting>(`/superadmin/shops/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteSuperadminShop: (id: number) =>
+    request<{ deleted: boolean }>(`/superadmin/shops/${id}`, { method: 'DELETE' }),
 
   getDashboard: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     request<DashboardData>(`/dashboard?period=${period}`),

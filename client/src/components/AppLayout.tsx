@@ -30,10 +30,11 @@ import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
 import { useLocation, useNavigate } from 'react-router-dom';
 import defaultLogoImg from '../assets/logo.png';
-import { hasMenuAccess } from '../lib/format';
-import type { AuthUser, HealthStatus, ShopSetting } from '../types';
+import { formatDate, hasMenuAccess } from '../lib/format';
+import type { AuthUser, HealthStatus, ShopSetting, ShopSummary } from '../types';
 
 const DRAWER_WIDTH = 264;
 
@@ -42,6 +43,7 @@ interface NavItem {
   path: string;
   icon: React.ReactNode;
   badgeKey?: 'activeOrderCount' | 'unpaidOrderCount';
+  superAdminOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -64,24 +66,34 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Promo & Diskon', path: '/promos', icon: <LocalOfferRoundedIcon /> },
   { label: 'Pelanggan', path: '/customers', icon: <PeopleAltRoundedIcon /> },
   { label: 'Pengaturan Toko', path: '/settings', icon: <SettingsRoundedIcon /> },
+  {
+    label: 'Superadmin',
+    path: '/superadmin',
+    icon: <AdminPanelSettingsRoundedIcon />,
+    superAdminOnly: true,
+  },
 ];
 
 interface AppLayoutProps {
   shop: ShopSetting | null;
+  shopSummary: ShopSummary | null;
   health: HealthStatus | null;
   user: AuthUser;
   onLogout: () => void;
   children: React.ReactNode;
 }
 
-  export default function AppLayout({ shop, health, user, onLogout, children }: AppLayoutProps) {
+  export default function AppLayout({ shop, shopSummary, health, user, onLogout, children }: AppLayoutProps) {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('md'));
     const [mobileOpen, setMobileOpen] = useState(false);
     const location = useLocation();
     const navigate = useNavigate();
 
-    const visibleNavItems = NAV_ITEMS.filter((item) => hasMenuAccess(user, item.path));
+    const visibleNavItems = NAV_ITEMS.filter((item) => {
+      if (item.superAdminOnly) return Boolean(user.isSuperAdmin);
+      return hasMenuAccess(user, item.path);
+    });
     const canPos = hasMenuAccess(user, '/pos');
 
     const currentTitle =
@@ -319,6 +331,26 @@ interface AppLayoutProps {
             mx: 'auto',
           }}
         >
+          {shopSummary?.planStatus === 'TRIAL' && !user.isSuperAdmin && (
+            <Box
+              sx={{
+                mb: 2,
+                px: 2,
+                py: 1,
+                borderRadius: 2,
+                bgcolor: '#FEF3C7',
+                border: '1px solid #FDE68A',
+                color: '#92400E',
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              Mode Trial Gratis —{' '}
+              {shopSummary.daysLeft !== null && shopSummary.daysLeft > 0
+                ? `sisa ${shopSummary.daysLeft} hari (berakhir ${formatDate(shopSummary.trialEndsAt)})`
+                : 'masa trial berakhir hari ini'}
+            </Box>
+          )}
           {children}
         </Box>
       </Box>

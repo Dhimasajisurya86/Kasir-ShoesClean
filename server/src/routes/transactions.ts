@@ -10,6 +10,7 @@ const VALID_TYPES = ['INCOME', 'EXPENSE'];
 
 router.get('/', async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     const type = String(req.query.type || '').trim();
     const category = String(req.query.category || '').trim();
     const startDate = String(req.query.startDate || '').trim();
@@ -26,6 +27,7 @@ router.get('/', async (req, res, next) => {
 
     const transactions = await prisma.transaction.findMany({
       where: {
+        shopId,
         ...(type && type !== 'ALL' ? { type } : {}),
         ...(category && category !== 'ALL' ? { category } : {}),
         ...(startDate || endDate ? { transactionDate: dateFilter } : {}),
@@ -69,6 +71,7 @@ router.get('/', async (req, res, next) => {
 
 router.post('/', async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     const { type, category, amount, paymentMethod, description, transactionDate } = req.body;
 
     if (!VALID_TYPES.includes(type)) {
@@ -84,7 +87,7 @@ router.post('/', async (req, res, next) => {
     let resolvedMethod = String(paymentMethod || '').trim();
     if (!resolvedMethod) {
       const firstMethod = await prisma.masterOption.findFirst({
-        where: { group: 'PAYMENT_METHOD', isActive: true },
+        where: { shopId, group: 'PAYMENT_METHOD', isActive: true },
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       });
       resolvedMethod = firstMethod?.code || 'CASH';
@@ -92,6 +95,7 @@ router.post('/', async (req, res, next) => {
 
     const created = await prisma.transaction.create({
       data: {
+        shopId,
         type,
         category: String(category || (type === 'INCOME' ? 'OTHER_INCOME' : 'OTHER_EXPENSE')).trim(),
         amount: parsedAmount,
@@ -109,7 +113,9 @@ router.post('/', async (req, res, next) => {
 router.put('/:id', async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID transaksi');
-    const existing = await prisma.transaction.findUnique({ where: { id } });
+    const existing = await prisma.transaction.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
     if (!existing) {
       res.status(404).json({ error: 'Transaksi tidak ditemukan.' });
       return;
@@ -152,7 +158,9 @@ router.put('/:id', async (req, res, next) => {
 router.delete('/:id', async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID transaksi');
-    const existing = await prisma.transaction.findUnique({ where: { id } });
+    const existing = await prisma.transaction.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
     if (!existing) {
       res.status(404).json({ error: 'Transaksi tidak ditemukan.' });
       return;

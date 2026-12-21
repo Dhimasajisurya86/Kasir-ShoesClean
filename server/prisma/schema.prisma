@@ -8,52 +8,68 @@ datasource db {
 }
 
 model ShopSetting {
-  id                    Int      @id @default(1)
-  shopName              String   @default("KickVibe Laundry")
-  tagline               String   @default("Kasir & Buku Kas")
-  logoEmoji             String   @default("👟")
-  receiptLogoUrl        String   @default("")
-  showReceiptLogo       Boolean  @default(true)
-  showShopNameOnReceipt Boolean  @default(true)
-  address               String   @default("")
-  phone                 String   @default("")
-  footerNote            String   @default("Terima kasih telah mempercayakan sepatu Anda kepada kami!")
-  receiptSubtitle       String   @default("Stay Fresh & Clean")
-  defaultDpPercent      Int      @default(50)
-  waTemplateReceipt     String   @default("*NOTA DIGITAL - {toko}*\nNo. Nota: *{nota}*\nPelanggan: {nama}\nTanggal: {tanggal}\nEstimasi Selesai: {estimasi}\n\nLayanan:\n{detail}\n\n{diskon_baris}Total: *{total}*\nDibayar: {dibayar}\n{sisa_baris}\n{catatan_kaki}")
-  waTemplateReady       String   @default("Halo Kak *{nama}*,\n\nSepatu Anda untuk nota *{nota}* di *{toko}* sudah *SIAP DIAMBIL*! ✨\n\nDetail:\n{detail}\n\nTotal: {total}\nSudah dibayar: {dibayar}\n{sisa_baris}\nSilakan diambil di toko kami. Terima kasih!")
-  waTemplateDebt        String   @default("Halo Kak *{nama}*,\n\nMengingatkan tagihan nota cuci sepatu *{nota}* di *{toko}*:\nTotal: {total}\nSudah dibayar: {dibayar}\n*Sisa tagihan: {sisa}*\n\nTerima kasih!")
-  updatedAt             DateTime @updatedAt
+  id                    Int            @id @default(autoincrement())
+  shopName              String         @default("Toko Cuci Sepatu")
+  tagline               String         @default("Kasir & Buku Kas")
+  logoEmoji             String         @default("")
+  receiptLogoUrl        String         @default("")
+  showReceiptLogo       Boolean        @default(true)
+  showShopNameOnReceipt Boolean        @default(true)
+  address               String         @default("")
+  phone                 String         @default("")
+  footerNote            String         @default("Terima kasih telah mempercayakan sepatu Anda kepada kami!")
+  receiptSubtitle       String         @default("Stay Fresh & Clean")
+  defaultDpPercent      Int            @default(50)
+  waTemplateReceipt     String         @default("*NOTA DIGITAL - {toko}*\nNo. Nota: *{nota}*\nPelanggan: {nama}\nTanggal: {tanggal}\nEstimasi Selesai: {estimasi}\n\nLayanan:\n{detail}\n\n{diskon_baris}Total: *{total}*\nDibayar: {dibayar}\n{sisa_baris}\n{catatan_kaki}")
+  waTemplateReady       String         @default("Halo Kak *{nama}*,\n\nSepatu Anda untuk nota *{nota}* di *{toko}* sudah *SIAP DIAMBIL*! ✨\n\nDetail:\n{detail}\n\nTotal: {total}\nSudah dibayar: {dibayar}\n{sisa_baris}\nSilakan diambil di toko kami. Terima kasih!")
+  waTemplateDebt        String         @default("Halo Kak *{nama}*,\n\nMengingatkan tagihan nota cuci sepatu *{nota}* di *{toko}*:\nTotal: {total}\nSudah dibayar: {dibayar}\n*Sisa tagihan: {sisa}*\n\nTerima kasih!")
+  planStatus            String         @default("TRIAL") // LIFETIME, ACTIVE, TRIAL, SUSPENDED
+  trialEndsAt           DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  users                 User[]
+  masterOptions         MasterOption[]
+  customers             Customer[]
+  services              Service[]
+  promos                Promo[]
+  orders                Order[]
+  transactions          Transaction[]
 }
 
 model MasterOption {
-  id        Int      @id @default(autoincrement())
-  group     String   // SERVICE_CATEGORY, SHOE_TYPE, PAYMENT_METHOD, INCOME_CATEGORY, EXPENSE_CATEGORY
+  id        Int         @id @default(autoincrement())
+  shopId    Int         @default(1)
+  shop      ShopSetting @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  group     String      // SERVICE_CATEGORY, SHOE_TYPE, PAYMENT_METHOD, INCOME_CATEGORY, EXPENSE_CATEGORY
   code      String
   label     String
-  sortOrder Int      @default(0)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  sortOrder Int         @default(0)
+  isActive  Boolean     @default(true)
+  createdAt DateTime    @default(now())
 
-  @@unique([group, code])
-  @@index([group, isActive])
+  @@unique([shopId, group, code])
+  @@index([shopId, group, isActive])
 }
 
 model Customer {
-  id        Int      @id @default(autoincrement())
+  id        Int         @id @default(autoincrement())
+  shopId    Int         @default(1)
+  shop      ShopSetting @relation(fields: [shopId], references: [id], onDelete: Cascade)
   name      String
   phone     String
-  notes     String   @default("")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  notes     String      @default("")
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
   orders    Order[]
 
-  @@index([phone])
-  @@index([name])
+  @@index([shopId, phone])
+  @@index([shopId, name])
 }
 
 model Service {
   id            Int         @id @default(autoincrement())
+  shopId        Int         @default(1)
+  shop          ShopSetting @relation(fields: [shopId], references: [id], onDelete: Cascade)
   name          String
   category      String      @default("Cuci")
   price         Int
@@ -63,11 +79,15 @@ model Service {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   orderItems    OrderItem[]
+
+  @@index([shopId, isActive])
 }
 
 model Order {
   id              Int           @id @default(autoincrement())
-  orderCode       String        @unique
+  shopId          Int           @default(1)
+  shop            ShopSetting   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  orderCode       String
   customerId      Int
   customer        Customer      @relation(fields: [customerId], references: [id])
   status          String        @default("QUEUE") // QUEUE, WASHING, DRYING, READY, COMPLETED, CANCELLED
@@ -87,9 +107,10 @@ model Order {
   items           OrderItem[]
   transactions    Transaction[]
 
-  @@index([status])
-  @@index([paymentStatus])
-  @@index([createdAt])
+  @@unique([shopId, orderCode])
+  @@index([shopId, status])
+  @@index([shopId, paymentStatus])
+  @@index([shopId, createdAt])
 }
 
 model OrderItem {
@@ -111,52 +132,61 @@ model OrderItem {
 }
 
 model Promo {
-  id               Int       @id @default(autoincrement())
+  id               Int         @id @default(autoincrement())
+  shopId           Int         @default(1)
+  shop             ShopSetting @relation(fields: [shopId], references: [id], onDelete: Cascade)
   name             String
-  code             String    @default("")
-  promoType        String    @default("SERVICE") // SERVICE (harga coret layanan), ORDER (diskon nota / bundling)
-  discountType     String    @default("PERCENT") // PERCENT, FIXED
+  code             String      @default("")
+  promoType        String      @default("SERVICE") // SERVICE, ORDER
+  discountType     String      @default("PERCENT") // PERCENT, FIXED
   discountValue    Int
-  maxDiscount      Int       @default(0)
-  targetScope      String    @default("ALL") // ALL, CATEGORY, SERVICES
-  targetCategories String    @default("")
-  targetServiceIds String    @default("")
-  minQty           Int       @default(0)
-  minSubtotal      Int       @default(0)
+  maxDiscount      Int         @default(0)
+  targetScope      String      @default("ALL") // ALL, CATEGORY, SERVICES
+  targetCategories String      @default("")
+  targetServiceIds String      @default("")
+  minQty           Int         @default(0)
+  minSubtotal      Int         @default(0)
   startDate        DateTime?
   endDate          DateTime?
-  isActive         Boolean   @default(true)
-  description      String    @default("")
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  isActive         Boolean     @default(true)
+  description      String      @default("")
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
-  @@index([isActive, promoType])
+  @@index([shopId, isActive, promoType])
 }
 
 model Transaction {
-  id              Int      @id @default(autoincrement())
-  type            String   // INCOME, EXPENSE
+  id              Int         @id @default(autoincrement())
+  shopId          Int         @default(1)
+  shop            ShopSetting @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  type            String      // INCOME, EXPENSE
   category        String
   amount          Int
-  paymentMethod   String   @default("CASH")
+  paymentMethod   String      @default("CASH")
   description     String
   orderId         Int?
-  order           Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  transactionDate DateTime @default(now())
-  createdAt       DateTime @default(now())
+  order           Order?      @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  transactionDate DateTime    @default(now())
+  createdAt       DateTime    @default(now())
 
-  @@index([type])
-  @@index([transactionDate])
+  @@index([shopId, type])
+  @@index([shopId, transactionDate])
 }
 
 model User {
-  id           Int      @id @default(autoincrement())
-  username     String   @unique
+  id           Int         @id @default(autoincrement())
+  shopId       Int         @default(1)
+  shop         ShopSetting @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  username     String      @unique
   name         String
-  role         String   @default("CASHIER") // ADMIN, CASHIER
-  allowedMenus String   @default("*") // "*" or comma-separated paths e.g. "/pos,/orders"
+  role         String      @default("CASHIER") // ADMIN, CASHIER
+  isSuperAdmin Boolean     @default(false)
+  allowedMenus String      @default("*")
   passwordHash String
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([shopId])
 }

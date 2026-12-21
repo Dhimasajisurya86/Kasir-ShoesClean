@@ -1,43 +1,67 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
-import { hashPassword, parseAllowedMenus, requireAuth, signToken, verifyPassword } from '../lib/auth';
+import {
+  checkShopAccess,
+  hashPassword,
+  parseAllowedMenus,
+  requireAuth,
+  signToken,
+  verifyPassword,
+} from '../lib/auth';
+import { seedShopDefaults } from '../lib/bootstrap';
 
 const router = Router();
 
-// Simple in-memory login rate limiter per IP
-const loginAttempts = new Map<string, { count: number; resetAt: number }>();
-const MAX_ATTEMPTS = 10;
-const WINDOW_MS = 15 * 60 * 1000;
+const TRIAL_DAYS = 14;
 
-function checkRateLimit(ip: string): boolean {
+// Simple in-memory rate limiters per IP
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+const registerAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function checkLimit(map: Map<string, { count: number; resetAt: number }>, ip: string, max: number, windowMs: number): boolean {
   const now = Date.now();
-  const entry = loginAttempts.get(ip);
+  const entry = map.get(ip);
   if (!entry || entry.resetAt < now) {
-    loginAttempts.set(ip, { count: 0, resetAt: now + WINDOW_MS });
+    map.set(ip, { count: 0, resetAt: now + windowMs });
     return true;
   }
-  return entry.count < MAX_ATTEMPTS;
+  return entry.count < max;
 }
 
-function recordFailedAttempt(ip: string) {
+function recordAttempt(map: Map<string, { count: number; resetAt: number }>, ip: string, windowMs: number) {
   const now = Date.now();
-  const entry = loginAttempts.get(ip);
+  const entry = map.get(ip);
   if (!entry || entry.resetAt < now) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + WINDOW_MS });
+    map.set(ip, { count: 1, resetAt: now + windowMs });
   } else {
     entry.count += 1;
   }
 }
 
-function clearAttempts(ip: string) {
-  loginAttempts.delete(ip);
+function formatShopSummary(shop: {
+  id: number;
+  shopName: string;
+  planStatus: string;
+  trialEndsAt: Date | null;
+}) {
+  const daysLeft =
+    shop.planStatus === 'TRIAL' && shop.trialEndsAt
+      ? Math.max(0, Math.ceil((shop.trialEndsAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+      : null;
+  return {
+    id: shop.id,
+    shopName: shop.shopName,
+    planStatus: shop.planStatus,
+    trialEndsAt: shop.trialEndsAt,
+    daysLeft,
+  };
 }
 
-// Minimal public branding for login screen (no sensitive business data)
+// Minimal public branding for login screen
 router.get('/branding', async (_req, res, next) => {
   try {
-    const setting = await prisma.shopSetting.findUnique({
-      where: { id: 1 },
+    const setting = await prisma.shopSetting.findFirst({
+      orderBy: { id: 'asc' },
       select: {
         shopName: true,
         tagline: true,
@@ -47,8 +71,8 @@ router.get('/branding', async (_req, res, next) => {
     });
     res.json(
       setting || {
-        shopName: 'KickVibe Laundry',
-        tagline: 'Kasir & Buku Kas',
+        shopName: 'Kasir Cuci Sepatu',
+        tagline: 'Kasir & Buku Kas UMKM',
         logoEmoji: '',
         receiptLogoUrl: '',
       }
@@ -58,10 +82,109 @@ router.get('/branding', async (_req, res, next) => {
   }
 });
 
+router.post('/register-trial', async (req, res, next) => {
+  try {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const hourMs = 60 * 60 * 1000;
+    if (!checkLimit(registerAttempts, ip, 6, hourMs)) {
+      res.status(429).json({
+        error: 'Terlalu banyak pendaftaran dari perangkat ini. Coba lagi dalam 1 jam.',
+      });
+      return;
+    }
+
+    const shopName = String(req.body.shopName || '').trim();
+    const ownerName = String(req.body.ownerName || '').trim();
+    const phone = String(req.body.phone || '').trim();
+    const username = String(req.body.username || '')
+      .trim()
+      .toLowerCase();
+    const password = String(req.body.password || '');
+
+    if (!shopName || shopName.length < 2) {
+      res.status(400).json({ error: 'Nama usaha / toko wajib diisi (minimal 2 karakter).' });
+      return;
+    }
+    if (!ownerName) {
+      res.status(400).json({ error: 'Nama pemilik wajib diisi.' });
+      return;
+    }
+    if (!username || !/^[a-z0-9_.-]{3,30}$/.test(username)) {
+      res.status(400).json({
+        error: 'Username harus 3-30 karakter (huruf kecil, angka, titik, garis bawah, atau strip).',
+      });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ error: 'Password minimal 6 karakter.' });
+      return;
+    }
+
+    const existingUser = await prisma.user.findUnique({ where: { username } });
+    if (existingUser) {
+      res.status(400).json({ error: 'Username sudah digunakan. Pilih username lain.' });
+      return;
+    }
+
+    recordAttempt(registerAttempts, ip, hourMs);
+
+    const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const shop = await tx.shopSetting.create({
+        data: {
+          shopName,
+          tagline: 'Kasir & Buku Kas',
+          phone,
+          planStatus: 'TRIAL',
+          trialEndsAt,
+        },
+      });
+
+      const user = await tx.user.create({
+        data: {
+          shopId: shop.id,
+          username,
+          name: ownerName,
+          role: 'ADMIN',
+          isSuperAdmin: false,
+          allowedMenus: '*',
+          passwordHash: hashPassword(password),
+          isActive: true,
+        },
+      });
+
+      await seedShopDefaults(tx, shop.id);
+
+      return { shop, user };
+    });
+
+    const authUser = {
+      id: result.user.id,
+      shopId: result.shop.id,
+      username: result.user.username,
+      name: result.user.name,
+      role: 'ADMIN' as const,
+      isSuperAdmin: false,
+      allowedMenus: ['*'],
+    };
+
+    const token = signToken(authUser);
+    res.status(201).json({
+      token,
+      user: authUser,
+      shopSummary: formatShopSummary(result.shop),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/login', async (req, res, next) => {
   try {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkRateLimit(ip)) {
+    const windowMs = 15 * 60 * 1000;
+    if (!checkLimit(loginAttempts, ip, 10, windowMs)) {
       res.status(429).json({
         error: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.',
       });
@@ -76,29 +199,48 @@ router.post('/login', async (req, res, next) => {
       return;
     }
 
-    const user = await prisma.user.findUnique({ where: { username } });
+    const user = await prisma.user.findUnique({
+      where: { username },
+      include: {
+        shop: {
+          select: { id: true, shopName: true, planStatus: true, trialEndsAt: true },
+        },
+      },
+    });
     if (!user || !verifyPassword(password, user.passwordHash)) {
-      recordFailedAttempt(ip);
+      recordAttempt(loginAttempts, ip, windowMs);
       res.status(401).json({ error: 'Username atau password salah.' });
       return;
     }
 
     if (!user.isActive) {
-      res.status(403).json({ error: 'Akun Anda dinonaktifkan. Hubungi Admin.' });
+      res.status(403).json({ error: 'Akun Anda dinonaktifkan. Hubungi Admin toko.' });
       return;
     }
 
-    clearAttempts(ip);
+    const shopCheck = checkShopAccess(user.shop, user.isSuperAdmin);
+    if (!shopCheck.allowed) {
+      res.status(403).json({ error: shopCheck.error, code: shopCheck.code });
+      return;
+    }
+
+    loginAttempts.delete(ip);
     const role: 'ADMIN' | 'CASHIER' = user.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
     const authUser = {
       id: user.id,
+      shopId: user.shopId,
       username: user.username,
       name: user.name,
       role,
+      isSuperAdmin: user.isSuperAdmin,
       allowedMenus: parseAllowedMenus(user.allowedMenus, role),
     };
     const token = signToken(authUser);
-    res.json({ token, user: authUser });
+    res.json({
+      token,
+      user: authUser,
+      shopSummary: formatShopSummary(user.shop),
+    });
   } catch (err) {
     next(err);
   }
@@ -106,22 +248,30 @@ router.post('/login', async (req, res, next) => {
 
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
-    const [activeOrderCount, unpaidOrderCount, serviceCount, customerCount] = await Promise.all([
-      prisma.order.count({
-        where: { status: { in: ['QUEUE', 'WASHING', 'DRYING', 'READY'] } },
-      }),
-      prisma.order.count({
-        where: {
-          status: { not: 'CANCELLED' },
-          paymentStatus: { in: ['UNPAID', 'DP'] },
-        },
-      }),
-      prisma.service.count({ where: { isActive: true } }),
-      prisma.customer.count(),
-    ]);
+    const shopId = req.user!.shopId;
+    const [activeOrderCount, unpaidOrderCount, serviceCount, customerCount, shop] =
+      await Promise.all([
+        prisma.order.count({
+          where: { shopId, status: { in: ['QUEUE', 'WASHING', 'DRYING', 'READY'] } },
+        }),
+        prisma.order.count({
+          where: {
+            shopId,
+            status: { not: 'CANCELLED' },
+            paymentStatus: { in: ['UNPAID', 'DP'] },
+          },
+        }),
+        prisma.service.count({ where: { shopId, isActive: true } }),
+        prisma.customer.count({ where: { shopId } }),
+        prisma.shopSetting.findUnique({
+          where: { id: shopId },
+          select: { id: true, shopName: true, planStatus: true, trialEndsAt: true },
+        }),
+      ]);
 
     res.json({
       user: req.user,
+      shopSummary: shop ? formatShopSummary(shop) : null,
       stats: {
         activeOrderCount,
         unpaidOrderCount,

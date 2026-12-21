@@ -4,11 +4,13 @@ import { requireAdmin } from '../lib/auth';
 
 const router = Router();
 
-router.get('/', async (_req, res, next) => {
+router.get('/', async (req, res, next) => {
   try {
-    let setting = await prisma.shopSetting.findUnique({ where: { id: 1 } });
+    const shopId = req.user!.shopId;
+    const setting = await prisma.shopSetting.findUnique({ where: { id: shopId } });
     if (!setting) {
-      setting = await prisma.shopSetting.create({ data: { id: 1 } });
+      res.status(404).json({ error: 'Pengaturan toko tidak ditemukan.' });
+      return;
     }
     res.json(setting);
   } catch (err) {
@@ -18,6 +20,7 @@ router.get('/', async (_req, res, next) => {
 
 router.put('/', requireAdmin, async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     const {
       shopName,
       tagline,
@@ -61,10 +64,9 @@ router.put('/', requireAdmin, async (req, res, next) => {
       ...(waTemplateDebt !== undefined ? { waTemplateDebt: String(waTemplateDebt) } : {}),
     };
 
-    const updated = await prisma.shopSetting.upsert({
-      where: { id: 1 },
-      update: data,
-      create: { id: 1, ...data },
+    const updated = await prisma.shopSetting.update({
+      where: { id: shopId },
+      data,
     });
     res.json(updated);
   } catch (err) {
@@ -72,15 +74,16 @@ router.put('/', requireAdmin, async (req, res, next) => {
   }
 });
 
-router.post('/demo-data', requireAdmin, async (_req, res, next) => {
+router.post('/demo-data', requireAdmin, async (req, res, next) => {
   try {
-    const existingOrders = await prisma.order.count();
+    const shopId = req.user!.shopId;
+    const existingOrders = await prisma.order.count({ where: { shopId } });
     if (existingOrders > 0) {
       res.status(400).json({ error: 'Data transaksi sudah ada. Kosongkan dulu jika ingin memuat ulang demo.' });
       return;
     }
 
-    const services = await prisma.service.findMany({ where: { isActive: true } });
+    const services = await prisma.service.findMany({ where: { shopId, isActive: true } });
     if (services.length === 0) {
       res.status(400).json({ error: 'Tambahkan minimal 1 layanan terlebih dahulu.' });
       return;
@@ -91,13 +94,13 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
     const s3 = services[2] || services[0];
 
     const andi = await prisma.customer.create({
-      data: { name: 'Andi Pratama', phone: '081298765432', notes: 'Pelanggan tetap' },
+      data: { shopId, name: 'Andi Pratama', phone: '081298765432', notes: 'Pelanggan tetap' },
     });
     const siti = await prisma.customer.create({
-      data: { name: 'Siti Rahma', phone: '085612345678', notes: '' },
+      data: { shopId, name: 'Siti Rahma', phone: '085612345678', notes: '' },
     });
     const budi = await prisma.customer.create({
-      data: { name: 'Budi Santoso', phone: '081355554444', notes: 'Sepatu lari' },
+      data: { shopId, name: 'Budi Santoso', phone: '081355554444', notes: 'Sepatu lari' },
     });
 
     const now = new Date();
@@ -106,7 +109,8 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
 
     const o1 = await prisma.order.create({
       data: {
-        orderCode: 'DEMO-001',
+        shopId,
+        orderCode: `DEMO-${shopId}-001`,
         customerId: andi.id,
         status: 'COMPLETED',
         paymentStatus: 'PAID',
@@ -128,6 +132,7 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
               shoeColor: 'Putih',
               conditionNotes: 'Midsole menguning',
               qty: 2,
+              originalPrice: s2.price,
               price: s2.price,
               subtotal: s2.price * 2,
             },
@@ -139,7 +144,8 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
     const dpAmt = Math.round(s3.price * 0.5);
     const o2 = await prisma.order.create({
       data: {
-        orderCode: 'DEMO-002',
+        shopId,
+        orderCode: `DEMO-${shopId}-002`,
         customerId: siti.id,
         status: 'READY',
         paymentStatus: 'DP',
@@ -161,6 +167,7 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
               shoeColor: 'Abu-abu',
               conditionNotes: 'Noda lumpur',
               qty: 1,
+              originalPrice: s3.price,
               price: s3.price,
               subtotal: s3.price,
             },
@@ -171,7 +178,8 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
 
     await prisma.order.create({
       data: {
-        orderCode: 'DEMO-003',
+        shopId,
+        orderCode: `DEMO-${shopId}-003`,
         customerId: budi.id,
         status: 'WASHING',
         paymentStatus: 'UNPAID',
@@ -193,6 +201,7 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
               shoeColor: 'Hitam',
               conditionNotes: 'Tali kotor',
               qty: 1,
+              originalPrice: s1.price,
               price: s1.price,
               subtotal: s1.price,
             },
@@ -204,6 +213,7 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
     await prisma.transaction.createMany({
       data: [
         {
+          shopId,
           type: 'INCOME',
           category: 'ORDER_PAYMENT',
           amount: s2.price * 2,
@@ -213,6 +223,7 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
           transactionDate: twoDaysAgo,
         },
         {
+          shopId,
           type: 'INCOME',
           category: 'ORDER_PAYMENT',
           amount: dpAmt,
@@ -222,6 +233,7 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
           transactionDate: yesterday,
         },
         {
+          shopId,
           type: 'EXPENSE',
           category: 'SUPPLIES',
           amount: 65000,
@@ -238,13 +250,13 @@ router.post('/demo-data', requireAdmin, async (_req, res, next) => {
   }
 });
 
-router.post('/reset-transactions', requireAdmin, async (_req, res, next) => {
+router.post('/reset-transactions', requireAdmin, async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     await prisma.$transaction([
-      prisma.transaction.deleteMany(),
-      prisma.orderItem.deleteMany(),
-      prisma.order.deleteMany(),
-      prisma.customer.deleteMany(),
+      prisma.transaction.deleteMany({ where: { shopId } }),
+      prisma.order.deleteMany({ where: { shopId } }),
+      prisma.customer.deleteMany({ where: { shopId } }),
     ]);
     res.json({ ok: true });
   } catch (err) {

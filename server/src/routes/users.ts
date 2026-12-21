@@ -14,9 +14,11 @@ router.use(requireAdmin);
 
 function formatUserRow(u: {
   id: number;
+  shopId: number;
   username: string;
   name: string;
   role: string;
+  isSuperAdmin: boolean;
   allowedMenus: string;
   isActive: boolean;
   createdAt: Date;
@@ -24,23 +26,28 @@ function formatUserRow(u: {
   const role: 'ADMIN' | 'CASHIER' = u.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
   return {
     id: u.id,
+    shopId: u.shopId,
     username: u.username,
     name: u.name,
     role,
+    isSuperAdmin: u.isSuperAdmin,
     allowedMenus: parseAllowedMenus(u.allowedMenus, role),
     isActive: u.isActive,
     createdAt: u.createdAt,
   };
 }
 
-router.get('/', async (_req, res, next) => {
+router.get('/', async (req, res, next) => {
   try {
     const users = await prisma.user.findMany({
+      where: { shopId: req.user!.shopId },
       select: {
         id: true,
+        shopId: true,
         username: true,
         name: true,
         role: true,
+        isSuperAdmin: true,
         allowedMenus: true,
         isActive: true,
         createdAt: true,
@@ -86,18 +93,22 @@ router.post('/', async (req, res, next) => {
 
     const created = await prisma.user.create({
       data: {
+        shopId: req.user!.shopId,
         username,
         name,
         role,
+        isSuperAdmin: false,
         allowedMenus,
         passwordHash: hashPassword(password),
         isActive: true,
       },
       select: {
         id: true,
+        shopId: true,
         username: true,
         name: true,
         role: true,
+        isSuperAdmin: true,
         allowedMenus: true,
         isActive: true,
         createdAt: true,
@@ -112,6 +123,14 @@ router.post('/', async (req, res, next) => {
 router.put('/:id', async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID user');
+    const existing = await prisma.user.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Akun pengguna tidak ditemukan.' });
+      return;
+    }
+
     const name = String(req.body.name || '').trim();
     const role: 'ADMIN' | 'CASHIER' = req.body.role === 'ADMIN' ? 'ADMIN' : 'CASHIER';
     const allowedMenus = serializeAllowedMenus(req.body.allowedMenus, role);
@@ -146,9 +165,11 @@ router.put('/:id', async (req, res, next) => {
       },
       select: {
         id: true,
+        shopId: true,
         username: true,
         name: true,
         role: true,
+        isSuperAdmin: true,
         allowedMenus: true,
         isActive: true,
         createdAt: true,
@@ -165,6 +186,13 @@ router.delete('/:id', async (req, res, next) => {
     const id = parsePositiveInt(req.params.id, 'ID user');
     if (id === req.user!.id) {
       res.status(400).json({ error: 'Anda tidak bisa menghapus akun yang sedang digunakan.' });
+      return;
+    }
+    const existing = await prisma.user.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Akun pengguna tidak ditemukan.' });
       return;
     }
     await prisma.user.delete({ where: { id } });

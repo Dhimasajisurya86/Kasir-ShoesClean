@@ -17,16 +17,16 @@ const router = Router();
 
 const VALID_STATUSES = ['QUEUE', 'WASHING', 'DRYING', 'READY', 'COMPLETED', 'CANCELLED'];
 
-async function resolvePaymentMethod(input: unknown): Promise<string> {
+async function resolvePaymentMethod(shopId: number, input: unknown): Promise<string> {
   const code = String(input || '').trim();
   if (code) {
     const found = await prisma.masterOption.findFirst({
-      where: { group: 'PAYMENT_METHOD', code },
+      where: { shopId, group: 'PAYMENT_METHOD', code },
     });
     if (found) return found.code;
   }
   const firstActive = await prisma.masterOption.findFirst({
-    where: { group: 'PAYMENT_METHOD', isActive: true },
+    where: { shopId, group: 'PAYMENT_METHOD', isActive: true },
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
   });
   return firstActive?.code || code || 'CASH';
@@ -34,6 +34,7 @@ async function resolvePaymentMethod(input: unknown): Promise<string> {
 
 router.get('/', async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     const status = String(req.query.status || '').trim();
     const paymentStatus = String(req.query.paymentStatus || '').trim();
     const q = String(req.query.q || '').trim().toLowerCase();
@@ -49,6 +50,7 @@ router.get('/', async (req, res, next) => {
 
     const orders = await prisma.order.findMany({
       where: {
+        shopId,
         ...(status && status !== 'ALL' ? { status } : {}),
         ...(paymentStatus === 'DEBT'
           ? { paymentStatus: { in: ['UNPAID', 'DP'] }, status: { not: 'CANCELLED' } }
@@ -85,8 +87,8 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', requireMenu('/orders', '/debts'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID order');
-    const order = await prisma.order.findUnique({
-      where: { id },
+    const order = await prisma.order.findFirst({
+      where: { id, shopId: req.user!.shopId },
       include: {
         customer: true,
         items: true,
@@ -116,6 +118,7 @@ interface OrderItemInput {
 
 router.post('/', requireMenu('/pos'), async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     const {
       customerId,
       customerName,
@@ -136,14 +139,14 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
 
     const parsedManualDiscount = parseNonNegativeInt(discount, 'Diskon');
     const parsedPaidInput = parseNonNegativeInt(paidAmount, 'Jumlah bayar');
-    const method = await resolvePaymentMethod(paymentMethod);
+    const method = await resolvePaymentMethod(shopId, paymentMethod);
 
     const serviceIds = items
       .map((i: OrderItemInput) => i.serviceId)
       .filter((id): id is number => typeof id === 'number' && id > 0);
     const [dbServices, allActivePromos] = await Promise.all([
-      prisma.service.findMany({ where: { id: { in: serviceIds } } }),
-      prisma.promo.findMany({ where: { isActive: true } }),
+      prisma.service.findMany({ where: { shopId, id: { in: serviceIds } } }),
+      prisma.promo.findMany({ where: { shopId, isActive: true } }),
     ]);
 
     const now = new Date();
@@ -251,7 +254,9 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
       let resolvedCustomerName: string;
 
       if (customerId) {
-        const existing = await tx.customer.findUnique({ where: { id: Number(customerId) } });
+        const existing = await tx.customer.findFirst({
+          where: { id: Number(customerId), shopId },
+        });
         if (!existing) {
           throw new Error('Pelanggan tidak ditemukan.');
         }
@@ -266,7 +271,7 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
           throw new Error('Nomor HP/WhatsApp pelanggan wajib diisi.');
         }
         const existingByPhone = await tx.customer.findFirst({
-          where: { phone: normPhone },
+          where: { shopId, phone: normPhone },
         });
         if (existingByPhone) {
           resolvedCustomerId = existingByPhone.id;
@@ -274,6 +279,7 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
         } else {
           const newCustomer = await tx.customer.create({
             data: {
+              shopId,
               name: String(customerName).trim(),
               phone: normPhone,
             },
@@ -286,17 +292,18 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
       const todayCount = await tx.order.count({
-        where: { createdAt: { gte: todayStart } },
+        where: { shopId, createdAt: { gte: todayStart } },
       });
       let seq = todayCount + 1;
       let orderCode = buildOrderCode(seq);
-      while (await tx.order.findUnique({ where: { orderCode } })) {
+      while (await tx.order.findFirst({ where: { shopId, orderCode } })) {
         seq += 1;
         orderCode = buildOrderCode(seq);
       }
 
       const order = await tx.order.create({
         data: {
+          shopId,
           orderCode,
           customerId: resolvedCustomerId,
           status: 'QUEUE',
@@ -325,6 +332,7 @@ router.post('/', requireMenu('/pos'), async (req, res, next) => {
         const label = finalPaid >= totalAmount ? 'Pelunasan' : 'DP';
         await tx.transaction.create({
           data: {
+            shopId,
             type: 'INCOME',
             category: 'ORDER_PAYMENT',
             amount: finalPaid,
@@ -353,6 +361,14 @@ router.patch('/:id/status', requireMenu('/orders'), async (req, res, next) => {
       return;
     }
 
+    const existing = await prisma.order.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Order tidak ditemukan.' });
+      return;
+    }
+
     const updated = await prisma.order.update({
       where: { id },
       data: { status },
@@ -367,6 +383,14 @@ router.patch('/:id/status', requireMenu('/orders'), async (req, res, next) => {
 router.patch('/:id', requireMenu('/orders'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID order');
+    const existing = await prisma.order.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Order tidak ditemukan.' });
+      return;
+    }
+
     const { notes, estimatedDoneAt } = req.body;
     const updated = await prisma.order.update({
       where: { id },
@@ -384,13 +408,14 @@ router.patch('/:id', requireMenu('/orders'), async (req, res, next) => {
 
 router.post('/:id/pay', requireMenu('/orders', '/debts'), async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     const id = parsePositiveInt(req.params.id, 'ID order');
     const amount = parsePositiveInt(req.body.amount, 'Nominal pembayaran');
-    const method = await resolvePaymentMethod(req.body.paymentMethod);
+    const method = await resolvePaymentMethod(shopId, req.body.paymentMethod);
 
     const updated = await prisma.$transaction(async (tx) => {
-      const order = await tx.order.findUnique({
-        where: { id },
+      const order = await tx.order.findFirst({
+        where: { id, shopId },
         include: { customer: true },
       });
       if (!order) {
@@ -421,6 +446,7 @@ router.post('/:id/pay', requireMenu('/orders', '/debts'), async (req, res, next)
 
       await tx.transaction.create({
         data: {
+          shopId,
           type: 'INCOME',
           category: 'ORDER_PAYMENT',
           amount: actualPay,
@@ -442,14 +468,16 @@ router.post('/:id/pay', requireMenu('/orders', '/debts'), async (req, res, next)
 router.delete('/:id', requireMenu('/orders'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id, 'ID order');
-    const existing = await prisma.order.findUnique({ where: { id } });
+    const existing = await prisma.order.findFirst({
+      where: { id, shopId: req.user!.shopId },
+    });
     if (!existing) {
       res.status(404).json({ error: 'Order tidak ditemukan.' });
       return;
     }
 
     await prisma.$transaction([
-      prisma.transaction.deleteMany({ where: { orderId: id } }),
+      prisma.transaction.deleteMany({ where: { orderId: id, shopId: req.user!.shopId } }),
       prisma.order.delete({ where: { id } }),
     ]);
 

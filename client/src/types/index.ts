@@ -44,11 +44,32 @@ export interface ShopSetting {
   waTemplateDebt: string;
 }
 
+export interface ShopSummary {
+  id: number;
+  shopName: string;
+  planStatus: 'LIFETIME' | 'ACTIVE' | 'TRIAL' | 'SUSPENDED' | string;
+  trialEndsAt: string | null;
+  daysLeft: number | null;
+}
+
+export interface SuperadminShop {
+  id: number;
+  shopName: string;
+  phone: string;
+  planStatus: 'LIFETIME' | 'ACTIVE' | 'TRIAL' | 'SUSPENDED' | string;
+  trialEndsAt: string | null;
+  createdAt: string;
+  owner: { id: number; username: string; name: string; isSuperAdmin: boolean } | null;
+  counts: { users: number; orders: number; customers: number; services: number };
+}
+
 export interface AuthUser {
   id: number;
+  shopId: number;
   username: string;
   name: string;
   role: 'ADMIN' | 'CASHIER';
+  isSuperAdmin: boolean;
   allowedMenus: string[];
 }
 

@@ -19,6 +19,7 @@ function getPeriodStart(period: string): Date | null {
 
 router.get('/', async (req, res, next) => {
   try {
+    const shopId = req.user!.shopId;
     const period = String(req.query.period || 'month');
     const periodStart = getPeriodStart(period);
     const chartDays = period === 'today' ? 1 : period === 'week' ? 7 : 14;
@@ -35,13 +36,18 @@ router.get('/', async (req, res, next) => {
       chartTx,
     ] = await Promise.all([
       prisma.transaction.findMany({
-        where: periodStart ? { transactionDate: { gte: periodStart } } : undefined,
+        where: {
+          shopId,
+          ...(periodStart ? { transactionDate: { gte: periodStart } } : {}),
+        },
       }),
       prisma.transaction.findMany({
+        where: { shopId },
         select: { type: true, amount: true },
       }),
       prisma.order.findMany({
         where: {
+          shopId,
           status: { not: 'CANCELLED' },
           paymentStatus: { in: ['UNPAID', 'DP'] },
         },
@@ -49,10 +55,12 @@ router.get('/', async (req, res, next) => {
       }),
       prisma.order.groupBy({
         by: ['status'],
+        where: { shopId },
         _count: { _all: true },
       }),
       prisma.order.findMany({
         where: {
+          shopId,
           status: { in: ['QUEUE', 'WASHING', 'DRYING', 'READY'] },
         },
         include: {
@@ -64,6 +72,7 @@ router.get('/', async (req, res, next) => {
       }),
       prisma.transaction.findMany({
         where: {
+          shopId,
           transactionDate: { gte: chartStart },
         },
       }),
