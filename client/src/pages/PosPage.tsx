@@ -439,7 +439,7 @@ export default function PosPage({ user, shop, masterOptions, onDataChanged }: Po
                           transition: 'all 0.15s',
                           '&:hover': {
                             borderColor: 'primary.main',
-                            bgcolor: 'rgba(15, 118, 110, 0.04)',
+                            bgcolor: 'rgba(18, 177, 202, 0.04)',
                           },
                         }}
                       >

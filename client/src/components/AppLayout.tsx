@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AppBar,
+  Alert,
   Badge,
   Box,
   Button,
@@ -11,7 +12,6 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  Skeleton,
   Toolbar,
   Typography,
   useMediaQuery,
@@ -31,9 +31,9 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
+import CreditCardRoundedIcon from '@mui/icons-material/CreditCardRounded';
 import { useLocation, useNavigate } from 'react-router-dom';
-import defaultLogoImg from '../assets/logo.png';
-import { formatDate, hasMenuAccess } from '../lib/format';
+import { hasMenuAccess } from '../lib/format';
 import type { AuthUser, HealthStatus, ShopSetting, ShopSummary } from '../types';
 
 const DRAWER_WIDTH = 264;
@@ -44,6 +44,7 @@ interface NavItem {
   icon: React.ReactNode;
   badgeKey?: 'activeOrderCount' | 'unpaidOrderCount';
   superAdminOnly?: boolean;
+  adminOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -66,6 +67,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Promo & Diskon', path: '/promos', icon: <LocalOfferRoundedIcon /> },
   { label: 'Pelanggan', path: '/customers', icon: <PeopleAltRoundedIcon /> },
   { label: 'Pengaturan Toko', path: '/settings', icon: <SettingsRoundedIcon /> },
+  { label: 'Berlangganan', path: '/billing', icon: <CreditCardRoundedIcon />, adminOnly: true },
   {
     label: 'Superadmin',
     path: '/superadmin',
@@ -92,12 +94,20 @@ interface AppLayoutProps {
 
     const visibleNavItems = NAV_ITEMS.filter((item) => {
       if (item.superAdminOnly) return Boolean(user.isSuperAdmin);
+      if (item.adminOnly && user.role !== 'ADMIN') return false;
       return hasMenuAccess(user, item.path);
     });
     const canPos = hasMenuAccess(user, '/pos');
 
     const currentTitle =
       visibleNavItems.find((item) => item.path === location.pathname)?.label || shop?.shopName || '';
+    const showBillingNotice =
+      user.role === 'ADMIN' &&
+      shopSummary?.planStatus !== 'LIFETIME' &&
+      (Boolean(shopSummary?.readOnly) ||
+        (shopSummary?.graceDaysLeft !== null && shopSummary?.graceDaysLeft !== undefined) ||
+        (shopSummary?.daysLeft !== null && shopSummary?.daysLeft !== undefined &&
+          shopSummary.daysLeft >= 0 && shopSummary.daysLeft <= 7));
 
     const handleNav = (path: string) => {
       navigate(path);
@@ -114,59 +124,30 @@ interface AppLayoutProps {
           color: '#F8FAFC',
         }}
       >
-        <Box sx={{ px: 2.5, py: 2.5, display: 'flex', alignItems: 'center', gap: 1.5 }}>
+        <Box sx={{ px: 1.5, py: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
           <Box
-            sx={{
-              width: 42,
-              height: 42,
-              borderRadius: 2.5,
-              bgcolor: shop?.receiptLogoUrl || !shop?.logoEmoji ? '#FFFFFF' : 'primary.main',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 800,
-              fontSize: 20,
-              color: '#fff',
-              flexShrink: 0,
-              overflow: 'hidden',
-            }}
-          >
-            {!shop ? (
-              '...'
-            ) : shop.receiptLogoUrl ? (
-              <Box
-                component="img"
-                src={shop.receiptLogoUrl}
-                alt={shop.shopName}
-                sx={{ width: '100%', height: '100%', objectFit: 'contain', p: 0.4 }}
-              />
-            ) : shop.logoEmoji ? (
-              shop.logoEmoji
-            ) : (
-              <Box
-                component="img"
-                src={defaultLogoImg}
-                alt={shop.shopName}
-                sx={{ width: '100%', height: '100%', objectFit: 'contain', p: 0.4 }}
-              />
-            )}
-          </Box>
+            component="img"
+            src="/logoapk.png"
+            alt="Logo CUCIVA"
+            sx={{ width: 48, height: 48, objectFit: 'contain', flexShrink: 0 }}
+          />
           <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-            {shop ? (
-              <>
-                <Typography variant="subtitle1" noWrap sx={{ color: '#FFFFFF', fontWeight: 800 }}>
-                  {shop.shopName}
-                </Typography>
-                <Typography variant="caption" noWrap sx={{ color: '#94A3B8', display: 'block' }}>
-                  {shop.tagline}
-                </Typography>
-              </>
-            ) : (
-              <>
-                <Skeleton variant="text" width={120} sx={{ bgcolor: 'rgba(255,255,255,0.12)' }} />
-                <Skeleton variant="text" width={90} sx={{ bgcolor: 'rgba(255,255,255,0.08)' }} />
-              </>
-            )}
+            <Typography variant="subtitle1" noWrap sx={{ color: '#FFFFFF', fontWeight: 800 }}>
+              CUCIVA
+            </Typography>
+            <Typography
+              variant="caption"
+              noWrap
+              sx={{
+                color: '#94A3B8',
+                display: 'block',
+                fontSize: 10,
+                letterSpacing: '-0.2px',
+                lineHeight: 1.2,
+              }}
+            >
+              Laundry Management System
+            </Typography>
           </Box>
         </Box>
 
@@ -181,7 +162,7 @@ interface AppLayoutProps {
               sx={{
                 py: 1.1,
                 fontWeight: 700,
-                boxShadow: '0 4px 12px rgba(15, 118, 110, 0.35)',
+                boxShadow: '0 4px 12px rgba(18, 177, 202, 0.35)',
               }}
             >
               Order Cuci Baru
@@ -204,9 +185,9 @@ interface AppLayoutProps {
                   borderRadius: 2.5,
                   mb: 0.5,
                   color: active ? '#FFFFFF' : '#CBD5E1',
-                  bgcolor: active ? 'rgba(20, 184, 166, 0.2)' : 'transparent',
+                  bgcolor: active ? 'rgba(18, 177, 202, 0.2)' : 'transparent',
                   '&:hover': {
-                    bgcolor: active ? 'rgba(20, 184, 166, 0.28)' : 'rgba(255, 255, 255, 0.06)',
+                    bgcolor: active ? 'rgba(18, 177, 202, 0.28)' : 'rgba(255, 255, 255, 0.06)',
                   },
                   '&.Mui-selected': {
                     bgcolor: 'primary.main',
@@ -331,25 +312,22 @@ interface AppLayoutProps {
             mx: 'auto',
           }}
         >
-          {shopSummary?.planStatus === 'TRIAL' && !user.isSuperAdmin && (
-            <Box
-              sx={{
-                mb: 2,
-                px: 2,
-                py: 1,
-                borderRadius: 2,
-                bgcolor: '#FEF3C7',
-                border: '1px solid #FDE68A',
-                color: '#92400E',
-                fontSize: 13,
-                fontWeight: 600,
-              }}
+          {showBillingNotice && (
+            <Alert
+              severity={shopSummary?.readOnly ? 'error' : 'warning'}
+              action={
+                <Button color="inherit" size="small" onClick={() => navigate('/billing')}>
+                  Lihat paket
+                </Button>
+              }
+              sx={{ mb: 2, alignItems: 'center' }}
             >
-              Mode Trial Gratis —{' '}
-              {shopSummary.daysLeft !== null && shopSummary.daysLeft > 0
-                ? `sisa ${shopSummary.daysLeft} hari (berakhir ${formatDate(shopSummary.trialEndsAt)})`
-                : 'masa trial berakhir hari ini'}
-            </Box>
+              {shopSummary?.readOnly
+                ? 'Masa tenggang berakhir. Aplikasi menjadi hanya-baca; data Anda tetap aman.'
+                : shopSummary?.graceDaysLeft !== null && shopSummary?.graceDaysLeft !== undefined
+                  ? `Paket sudah berakhir. Sisa masa tenggang ${shopSummary.graceDaysLeft} hari.`
+                  : `Paket akan berakhir dalam ${shopSummary?.daysLeft} hari.`}
+            </Alert>
           )}
           {children}
         </Box>

@@ -176,24 +176,60 @@ export default function CashbookPage({ masterOptions, onDataChanged }: CashbookP
     }
   };
 
-  const exportCsv = () => {
+  const getExportData = () => {
     const headers = ['Tanggal', 'Tipe', 'Kategori', 'Metode', 'Keterangan', 'Nominal'];
-    const rows = transactions.map((t) => [
+    const rows: Array<Array<string | number>> = transactions.map((t) => [
       formatDateTime(t.transactionDate),
       t.type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran',
       getTransactionCategoryLabel(masterOptions, t.category),
       getOptionLabel(masterOptions, 'PAYMENT_METHOD', t.paymentMethod),
-      `"${t.description.replace(/"/g, '""')}"`,
+      t.description,
       t.amount,
     ]);
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    return { headers, rows };
+  };
+
+  const exportCsv = () => {
+    const delimiter = ';';
+    const escapeCsvField = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+    const { headers, rows } = getExportData();
+    const csv = [
+      headers.map(escapeCsvField).join(delimiter),
+      ...rows.map((row) => row.map(escapeCsvField).join(delimiter)),
+    ].join('\r\n');
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `buku-kas-cuci-sepatu-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const exportExcel = async () => {
+    const XLSX = await import('@e965/xlsx');
+    const { headers, rows } = getExportData();
+    const tableData = [headers, ...rows];
+    const worksheet = XLSX.utils.aoa_to_sheet(tableData);
+    worksheet['!cols'] = headers.map((_, columnIndex) => {
+      const maxLength = tableData.reduce(
+        (max, row) => Math.max(max, String(row[columnIndex] ?? '').length),
+        0
+      );
+      return { wch: Math.min(Math.max(maxLength + 2, 12), 60) };
+    });
+    worksheet['!autofilter'] = { ref: worksheet['!ref'] || 'A1:F1' };
+
+    const amountColumn = headers.length - 1;
+    rows.forEach((_, rowIndex) => {
+      const cellAddress = XLSX.utils.encode_cell({ r: rowIndex + 1, c: amountColumn });
+      const cell = worksheet[cellAddress];
+      if (cell) cell.z = '#,##0';
+    });
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Buku Kas');
+    XLSX.writeFile(workbook, `buku-kas-cuci-sepatu-${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   return (
@@ -229,6 +265,9 @@ export default function CashbookPage({ masterOptions, onDataChanged }: CashbookP
             onClick={() => openModal('EXPENSE')}
           >
             Pengeluaran
+          </Button>
+          <Button variant="contained" startIcon={<DownloadRoundedIcon />} onClick={exportExcel}>
+            Export Excel Rapi
           </Button>
           <Button variant="outlined" startIcon={<DownloadRoundedIcon />} onClick={exportCsv}>
             Export CSV

@@ -7,7 +7,7 @@
   },
   "description": "Aplikasi Kasir & Buku Kas Cuci Sepatu (React MUI + Express Prisma SQLite)",
   "scripts": {
-    "predev": "npm --prefix server run build",
+    "predev": "npm --prefix server run db:push",
     "dev": "node start-dev.mjs",
     "dev:server": "npm --prefix server start",
     "dev:client": "npm --prefix client run dev",

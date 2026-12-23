@@ -107,12 +107,12 @@ export async function ensureInitialData() {
     primaryShop = await prisma.shopSetting.create({
       data: {
         shopName: 'KickVibes Laundry',
-        tagline: 'Kasir & Buku Kas',
+        tagline: 'Laundry Management System',
         logoEmoji: '',
         address: '',
         phone: '',
         footerNote: 'Terima kasih telah mempercayakan sepatu Anda kepada kami!',
-        receiptSubtitle: 'Stay Fresh & Clean',
+        receiptSubtitle: 'Contoh : Stay Fresh & Clean',
         defaultDpPercent: 50,
         planStatus: 'LIFETIME',
         trialEndsAt: null,
@@ -125,6 +125,11 @@ export async function ensureInitialData() {
       data: { planStatus: 'LIFETIME', trialEndsAt: null },
     });
   }
+
+  await prisma.shopSetting.updateMany({
+    where: { tagline: { in: ['Kasir & Buku Kas', 'Kasir & Buku Kas UMKM'] } },
+    data: { tagline: 'Laundry Management System' },
+  });
 
   await seedShopDefaults(prisma, primaryShop.id);
 

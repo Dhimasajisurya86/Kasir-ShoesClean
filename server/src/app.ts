@@ -15,6 +15,7 @@ import ordersRoutes from './routes/orders';
 import transactionsRoutes from './routes/transactions';
 import settingsRoutes from './routes/settings';
 import masterOptionsRoutes from './routes/masterOptions';
+import billingRoutes from './routes/billing';
 
 const app = express();
 
@@ -70,6 +71,7 @@ app.use('/api/orders', requireAuth, ordersRoutes);
 app.use('/api/transactions', requireAuth, transactionsRoutes);
 app.use('/api/settings', requireAuth, settingsRoutes);
 app.use('/api/master-options', requireAuth, masterOptionsRoutes);
+app.use('/api/billing', requireAuth, billingRoutes);
 
 // Serve built React frontend in single-server deployments (e.g. Render / local production)
 const clientDistDir = path.resolve(__dirname, '../../client/dist');

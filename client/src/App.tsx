@@ -17,6 +17,7 @@ import PromosPage from './pages/PromosPage';
 import CustomersPage from './pages/CustomersPage';
 import SettingsPage from './pages/SettingsPage';
 import SuperadminPage from './pages/SuperadminPage';
+import BillingPage from './pages/BillingPage';
 
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -230,6 +231,10 @@ export default function App() {
                     <Navigate to={defaultHome} replace />
                   )
                 }
+              />
+              <Route
+                path="/billing"
+                element={user.role === 'ADMIN' ? <BillingPage /> : <Navigate to={defaultHome} replace />}
               />
               <Route path="*" element={<Navigate to={defaultHome} replace />} />
             </Routes>

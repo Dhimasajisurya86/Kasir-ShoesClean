@@ -10,6 +10,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  CircularProgress,
   InputAdornment,
   LinearProgress,
   MenuItem,
@@ -62,6 +63,7 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
   const [search, setSearch] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [advancingOrderIds, setAdvancingOrderIds] = useState<Set<number>>(() => new Set());
   const [error, setError] = useState('');
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
   const [payOrder, setPayOrder] = useState<Order | null>(null);
@@ -108,12 +110,21 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
   }, [statusTab, search]);
 
   const handleAdvanceStatus = async (order: Order, nextStatus: OrderStatus) => {
+    if (advancingOrderIds.has(order.id)) return;
+    setAdvancingOrderIds((prev) => new Set(prev).add(order.id));
+    setError('');
     try {
       const updated = await api.updateOrderStatus(order.id, nextStatus);
       setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
       onDataChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memperbarui status');
+    } finally {
+      setAdvancingOrderIds((prev) => {
+        const next = new Set(prev);
+        next.delete(order.id);
+        return next;
+      });
     }
   };
 
@@ -313,6 +324,7 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
             const stMeta = ORDER_STATUS_META[order.status];
             const payMeta = PAYMENT_STATUS_META[order.paymentStatus];
             const remaining = Math.max(0, order.totalAmount - order.paidAmount);
+            const isAdvancing = advancingOrderIds.has(order.id);
 
             return (
               <Card key={order.id}>
@@ -482,10 +494,18 @@ export default function OrdersPage({ shop, masterOptions, onDataChanged }: Order
                           <Button
                             size="small"
                             variant="contained"
-                            endIcon={<ArrowForwardRoundedIcon />}
+                            endIcon={
+                              isAdvancing ? (
+                                <CircularProgress color="inherit" size={15} />
+                              ) : (
+                                <ArrowForwardRoundedIcon />
+                              )
+                            }
                             onClick={() => handleAdvanceStatus(order, stMeta.next!)}
+                            disabled={isAdvancing}
+                            aria-busy={isAdvancing}
                           >
-                            {stMeta.nextLabel}
+                            {isAdvancing ? 'Memproses...' : stMeta.nextLabel}
                           </Button>
                         )}
 

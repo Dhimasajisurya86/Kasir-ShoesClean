@@ -94,14 +94,6 @@ export function checkShopAccess(
       error: 'Toko Anda sedang dinonaktifkan. Hubungi pemilik aplikasi untuk mengaktifkan kembali.',
     };
   }
-  if (shop.planStatus === 'TRIAL' && shop.trialEndsAt && new Date() > shop.trialEndsAt) {
-    return {
-      allowed: false,
-      code: 'TRIAL_EXPIRED',
-      error:
-        'Masa trial gratis 14 hari untuk toko Anda telah berakhir. Hubungi pemilik aplikasi untuk aktivasi penuh.',
-    };
-  }
   return { allowed: true };
 }
 
@@ -202,6 +194,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
           select: {
             planStatus: true,
             trialEndsAt: true,
+            subscriptionEndsAt: true,
           },
         },
       },
@@ -228,6 +221,32 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       isSuperAdmin: dbUser.isSuperAdmin,
       allowedMenus: parseAllowedMenus(dbUser.allowedMenus, role),
     };
+
+    const expiresAt =
+      dbUser.shop.planStatus === 'TRIAL'
+        ? dbUser.shop.trialEndsAt
+        : dbUser.shop.planStatus === 'ACTIVE'
+          ? dbUser.shop.subscriptionEndsAt
+          : null;
+    const graceEndsAt = expiresAt
+      ? expiresAt.getTime() + 7 * 24 * 60 * 60 * 1000
+      : null;
+    const readOnly =
+      !dbUser.isSuperAdmin &&
+      dbUser.shop.planStatus !== 'LIFETIME' &&
+      graceEndsAt !== null &&
+      Date.now() > graceEndsAt;
+    const isWriteRequest = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
+    const isBillingRequest = req.originalUrl.split('?')[0].startsWith('/api/billing');
+
+    if (readOnly && isWriteRequest && !isBillingRequest) {
+      res.status(403).json({
+        error: 'Masa tenggang paket berakhir. Perpanjang langganan untuk mengubah data.',
+        code: 'SUBSCRIPTION_READ_ONLY',
+      });
+      return;
+    }
+
     next();
   } catch (err) {
     next(err);

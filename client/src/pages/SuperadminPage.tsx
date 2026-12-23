@@ -15,6 +15,7 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import { api } from '../lib/api';
 import { formatDate } from '../lib/format';
 import type { SuperadminShop } from '../types';
+import BillingAdminPanel from './BillingAdminPanel';
 
 const PLAN_META: Record<
   string,
@@ -137,7 +138,8 @@ export default function SuperadminPage() {
                     </Typography>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                       Daftar: {formatDate(s.createdAt)}
-                      {s.trialEndsAt ? ` • Trial s/d: ${formatDate(s.trialEndsAt)}` : ''} •{' '}
+                      {s.trialEndsAt ? ` • Trial s/d: ${formatDate(s.trialEndsAt)}` : ''}
+                      {s.subscriptionEndsAt ? ` • Langganan s/d: ${formatDate(s.subscriptionEndsAt)}` : ''} •{' '}
                       {s.counts.orders} order • {s.counts.customers} pelanggan • {s.counts.services} layanan •{' '}
                       {s.counts.users} user
                     </Typography>
@@ -199,6 +201,8 @@ export default function SuperadminPage() {
           );
         })}
       </Stack>
+
+      <BillingAdminPanel onPaymentReviewed={() => void loadShops()} />
     </Stack>
   );
 }

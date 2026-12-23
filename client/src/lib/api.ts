@@ -1,5 +1,9 @@
 import type {
   AuthUser,
+  BillingOverview,
+  BillingPaymentConfig,
+  BillingPaymentRequest,
+  BillingPaymentStatus,
   BrandingInfo,
   Customer,
   DashboardData,
@@ -136,6 +140,33 @@ export const api = {
     }),
   deleteSuperadminShop: (id: number) =>
     request<{ deleted: boolean }>(`/superadmin/shops/${id}`, { method: 'DELETE' }),
+
+  getBilling: () => request<BillingOverview>('/billing'),
+  createBillingPaymentRequest: (payload: {
+    planCode: 'MONTHLY' | 'YEARLY';
+    paymentMethod: 'BANK_TRANSFER' | 'QRIS';
+    transferReference?: string;
+    proofImageData: string;
+  }) =>
+    request<BillingPaymentRequest>('/billing/requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getBillingPaymentConfig: () => request<BillingPaymentConfig>('/billing/admin/config'),
+  updateBillingPaymentConfig: (payload: BillingPaymentConfig) =>
+    request<BillingPaymentConfig>('/billing/admin/config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  getAdminBillingRequests: () => request<BillingPaymentRequest[]>('/billing/admin/requests'),
+  reviewBillingPaymentRequest: (
+    id: number,
+    payload: { decision: Exclude<BillingPaymentStatus, 'PENDING'>; reviewNote?: string }
+  ) =>
+    request<BillingPaymentRequest>(`/billing/admin/requests/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
 
   getDashboard: (period: 'today' | 'week' | 'month' | 'all' = 'month') =>
     request<DashboardData>(`/dashboard?period=${period}`),
@@ -341,7 +372,4 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  loadDemoData: () => request<{ ok: boolean }>('/settings/demo-data', { method: 'POST' }),
-  resetTransactions: () =>
-    request<{ ok: boolean }>('/settings/reset-transactions', { method: 'POST' }),
 };

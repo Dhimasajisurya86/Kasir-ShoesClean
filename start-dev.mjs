@@ -29,7 +29,12 @@ function startProcess(label, command, args, cwd) {
 
 console.log('Menjalankan Backend (port 4000) dan Frontend (port 5173)...');
 
-const serverProc = startProcess('SERVER', process.execPath, ['--watch', 'dist/index.js'], serverDir);
+const serverProc = startProcess(
+  'SERVER',
+  process.execPath,
+  [path.join(serverDir, 'node_modules', 'tsx', 'dist', 'cli.mjs'), 'watch', 'src/index.ts'],
+  serverDir
+);
 const clientProc = startProcess(
   'CLIENT',
   process.execPath,

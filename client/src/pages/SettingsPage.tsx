@@ -28,8 +28,6 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded';
-import ScienceRoundedIcon from '@mui/icons-material/ScienceRounded';
-import DeleteSweepRoundedIcon from '@mui/icons-material/DeleteSweepRounded';
 import LockResetRoundedIcon from '@mui/icons-material/LockResetRounded';
 import PersonAddRoundedIcon from '@mui/icons-material/PersonAddRounded';
 import defaultLogoImg from '../assets/logo.png';
@@ -384,30 +382,6 @@ export default function SettingsPage({
     }
   };
 
-  const handleLoadDemo = async () => {
-    setError('');
-    setSuccessMsg('');
-    try {
-      await api.loadDemoData();
-      setSuccessMsg('Data contoh (demo) berhasil dimuat.');
-      onDataChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat data demo');
-    }
-  };
-
-  const handleResetTx = async () => {
-    setError('');
-    setSuccessMsg('');
-    try {
-      await api.resetTransactions();
-      setSuccessMsg('Semua data order, pelanggan, dan buku kas berhasil dikosongkan.');
-      onDataChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mereset transaksi');
-    }
-  };
-
   const groupItems = masterOptions.filter((o) => o.group === selectedGroup);
 
   return (
@@ -434,7 +408,6 @@ export default function SettingsPage({
         {isAdmin && <Tab value={1} label="Master Data Dropdown" />}
         {isAdmin && <Tab value={2} label="Template WhatsApp" />}
         <Tab value={3} label="Akun & Keamanan" />
-        {isAdmin && <Tab value={4} label="Data & Simulasi" />}
       </Tabs>
 
       {error && <Alert severity="error">{error}</Alert>}
@@ -882,41 +855,6 @@ export default function SettingsPage({
             </Card>
           )}
         </Stack>
-      )}
-
-      {isAdmin && tab === 4 && (
-        <Card>
-          <CardContent>
-            <Stack spacing={2.5}>
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  Simulasi & Reset Data Transaksi
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Secara bawaan aplikasi mulai dalam kondisi bersih (Rp 0) tanpa data fiktif. Anda dapat memuat data contoh untuk mencoba alur aplikasi atau mengosongkan transaksi kembali.
-                </Typography>
-              </Box>
-
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <Button
-                  variant="outlined"
-                  startIcon={<ScienceRoundedIcon />}
-                  onClick={handleLoadDemo}
-                >
-                  Isi Data Contoh (Simulasi)
-                </Button>
-                <Button
-                  variant="outlined"
-                  color="error"
-                  startIcon={<DeleteSweepRoundedIcon />}
-                  onClick={handleResetTx}
-                >
-                  Kosongkan Semua Transaksi & Order
-                </Button>
-              </Stack>
-            </Stack>
-          </CardContent>
-        </Card>
       )}
 
       <Dialog open={Boolean(editingOpt)} onClose={() => setEditingOpt(null)} maxWidth="xs" fullWidth>

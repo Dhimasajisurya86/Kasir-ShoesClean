@@ -4,9 +4,9 @@ export const theme = createTheme({
   palette: {
     mode: 'light',
     primary: {
-      main: '#0F766E',
-      light: '#14B8A6',
-      dark: '#115E59',
+      main: '#12b1ca',
+      light: '#56c9d8',
+      dark: '#0e8799',
       contrastText: '#FFFFFF',
     },
     secondary: {

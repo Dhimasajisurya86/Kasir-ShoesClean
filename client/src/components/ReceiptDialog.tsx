@@ -7,9 +7,11 @@ import {
   DialogActions,
   DialogContent,
   Divider,
+  IconButton,
   Stack,
   Typography,
 } from '@mui/material';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
@@ -249,7 +251,7 @@ export default function ReceiptDialog({
               drawCenteredText(shop.footerNote, { size: 11, color: '#64748b', yOffset: 4 });
             }
             if (subtitleText) {
-              drawCenteredText(subtitleText, { bold: true, size: 12, color: '#0f766e', yOffset: 6 });
+              drawCenteredText(subtitleText, { bold: true, size: 12, color: '#12b1ca', yOffset: 6 });
             }
           }
 
@@ -282,7 +284,23 @@ export default function ReceiptDialog({
 
         return (
           <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-            <DialogContent dividers>
+            <DialogContent dividers sx={{ position: 'relative' }}>
+              <IconButton
+                className="no-print"
+                aria-label="Tutup nota"
+                onClick={onClose}
+                size="small"
+                sx={{
+                  position: 'absolute',
+                  top: 4,
+                  right: 4,
+                  zIndex: 1,
+                  bgcolor: 'background.paper',
+                  '&:hover': { bgcolor: 'action.hover' },
+                }}
+              >
+                <CloseRoundedIcon fontSize="small" />
+              </IconButton>
               <Box
                 ref={receiptRef}
                 className="printable-receipt"
@@ -440,17 +458,34 @@ export default function ReceiptDialog({
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center' }}>
                           {shop?.footerNote}
                           {shop?.footerNote && subtitleText ? <br /> : null}
-                          {subtitleText && <strong style={{ color: '#0F766E' }}>{subtitleText}</strong>}
+                          {subtitleText && <strong style={{ color: '#12b1ca' }}>{subtitleText}</strong>}
                         </Typography>
                       </>
                     )}
                 </Box>
             </DialogContent>
 
-            <DialogActions className="no-print" sx={{ px: 2.5, py: 2, gap: 1, flexWrap: 'wrap' }}>
-              <Button onClick={onClose} color="inherit">
-                Tutup
-              </Button>
+            <DialogActions
+              className="no-print"
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, max-content)' },
+                justifyContent: { xs: 'stretch', sm: 'flex-end' },
+                gap: 1,
+                px: { xs: 2, sm: 2.5 },
+                py: 2,
+                borderTop: 1,
+                borderColor: 'divider',
+                '& .MuiButton-root': {
+                  minWidth: 0,
+                  width: { xs: '100%', sm: 'auto' },
+                  whiteSpace: 'nowrap',
+                },
+                '& .MuiButton-root:last-child': {
+                  gridColumn: { xs: '1 / -1', sm: 'auto' },
+                },
+              }}
+            >
               <Button variant="outlined" startIcon={<DownloadRoundedIcon />} onClick={handleDownloadImage}>
                 Simpan PNG
               </Button>

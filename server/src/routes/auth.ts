@@ -43,17 +43,27 @@ function formatShopSummary(shop: {
   shopName: string;
   planStatus: string;
   trialEndsAt: Date | null;
+  subscriptionEndsAt: Date | null;
 }) {
-  const daysLeft =
-    shop.planStatus === 'TRIAL' && shop.trialEndsAt
-      ? Math.max(0, Math.ceil((shop.trialEndsAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+  const expiresAt = shop.planStatus === 'TRIAL' ? shop.trialEndsAt : shop.subscriptionEndsAt;
+  const daysLeft = expiresAt
+    ? Math.ceil((expiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000))
+    : null;
+  const graceEndsAt = expiresAt ? expiresAt.getTime() + 7 * 24 * 60 * 60 * 1000 : null;
+  const graceDaysLeft =
+    expiresAt && Date.now() > expiresAt.getTime() && graceEndsAt !== null
+      ? Math.max(0, Math.ceil((graceEndsAt - Date.now()) / 86_400_000))
       : null;
   return {
     id: shop.id,
     shopName: shop.shopName,
     planStatus: shop.planStatus,
     trialEndsAt: shop.trialEndsAt,
+    subscriptionEndsAt: shop.subscriptionEndsAt,
     daysLeft,
+    graceDaysLeft,
+    readOnly:
+      shop.planStatus !== 'LIFETIME' && graceEndsAt !== null && Date.now() > graceEndsAt,
   };
 }
 
@@ -72,7 +82,7 @@ router.get('/branding', async (_req, res, next) => {
     res.json(
       setting || {
         shopName: 'Kasir Cuci Sepatu',
-        tagline: 'Kasir & Buku Kas UMKM',
+        tagline: 'Laundry Management System',
         logoEmoji: '',
         receiptLogoUrl: '',
       }
@@ -134,7 +144,7 @@ router.post('/register-trial', async (req, res, next) => {
       const shop = await tx.shopSetting.create({
         data: {
           shopName,
-          tagline: 'Kasir & Buku Kas',
+          tagline: 'Laundry Management System',
           phone,
           planStatus: 'TRIAL',
           trialEndsAt,
@@ -203,7 +213,13 @@ router.post('/login', async (req, res, next) => {
       where: { username },
       include: {
         shop: {
-          select: { id: true, shopName: true, planStatus: true, trialEndsAt: true },
+          select: {
+            id: true,
+            shopName: true,
+            planStatus: true,
+            trialEndsAt: true,
+            subscriptionEndsAt: true,
+          },
         },
       },
     });
@@ -265,7 +281,13 @@ router.get('/me', requireAuth, async (req, res, next) => {
         prisma.customer.count({ where: { shopId } }),
         prisma.shopSetting.findUnique({
           where: { id: shopId },
-          select: { id: true, shopName: true, planStatus: true, trialEndsAt: true },
+          select: {
+            id: true,
+            shopName: true,
+            planStatus: true,
+            trialEndsAt: true,
+            subscriptionEndsAt: true,
+          },
         }),
       ]);
 

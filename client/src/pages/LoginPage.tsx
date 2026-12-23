@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import {
   Alert,
   Box,
@@ -17,9 +17,8 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import RocketLaunchRoundedIcon from '@mui/icons-material/RocketLaunchRounded';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
-import defaultLogoImg from '../assets/logo.png';
 import { api, setAuthToken } from '../lib/api';
-import type { AuthUser, BrandingInfo, ShopSummary } from '../types';
+import type { AuthUser, ShopSummary } from '../types';
 
 interface LoginPageProps {
   onSuccess: (user: AuthUser, shopSummary?: ShopSummary | null) => void;
@@ -27,7 +26,6 @@ interface LoginPageProps {
 
 export default function LoginPage({ onSuccess }: LoginPageProps) {
   const [mode, setMode] = useState<'login' | 'trial'>('login');
-  const [branding, setBranding] = useState<BrandingInfo | null>(null);
 
   // Login fields
   const [username, setUsername] = useState('');
@@ -43,13 +41,6 @@ export default function LoginPage({ onSuccess }: LoginPageProps) {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    api
-      .getBranding()
-      .then(setBranding)
-      .catch(() => {});
-  }, []);
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -103,7 +94,7 @@ export default function LoginPage({ onSuccess }: LoginPageProps) {
         alignItems: 'center',
         justifyContent: 'center',
         p: 2,
-        background: 'linear-gradient(135deg, #0F172A 0%, #115E59 100%)',
+        background: 'linear-gradient(135deg, #0F172A 0%, #12b1ca 100%)',
       }}
     >
       <Card sx={{ width: '100%', maxWidth: 420, borderRadius: 3 }}>
@@ -127,19 +118,19 @@ export default function LoginPage({ onSuccess }: LoginPageProps) {
               >
                 <Box
                   component="img"
-                  src={branding?.receiptLogoUrl || defaultLogoImg}
-                  alt={branding?.shopName || 'Logo'}
+                  src="/logoapk.png"
+                  alt="Logo CUCIVA"
                   sx={{ width: '100%', height: '100%', objectFit: 'contain', p: 0.75 }}
                 />
               </Box>
               <Typography variant="h5" sx={{ fontWeight: 800 }}>
                 {mode === 'login'
-                  ? branding?.shopName || 'Kasir Cuci Sepatu'
+                  ? 'CUCIVA'
                   : 'Daftar Trial Gratis 14 Hari'}
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 {mode === 'login'
-                  ? branding?.tagline || 'Masuk untuk mengakses kasir & pembukuan'
+                  ? 'Laundry Management System'
                   : 'Dapatkan ruang toko terpisah khusus untuk bisnis Anda'}
               </Typography>
             </Box>

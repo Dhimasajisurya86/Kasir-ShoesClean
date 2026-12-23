@@ -11,7 +11,7 @@ datasource db {
 model ShopSetting {
   id                    Int            @id @default(autoincrement())
   shopName              String         @default("Toko Cuci Sepatu")
-  tagline               String         @default("Kasir & Buku Kas")
+  tagline               String         @default("Laundry Management System")
   logoEmoji             String         @default("")
   receiptLogoUrl        String         @default("")
   showReceiptLogo       Boolean        @default(true)
@@ -26,6 +26,7 @@ model ShopSetting {
   waTemplateDebt        String         @default("Halo Kak *{nama}*,\n\nMengingatkan tagihan nota cuci sepatu *{nota}* di *{toko}*:\nTotal: {total}\nSudah dibayar: {dibayar}\n*Sisa tagihan: {sisa}*\n\nTerima kasih!")
   planStatus            String         @default("TRIAL")
   trialEndsAt           DateTime?
+  subscriptionEndsAt     DateTime?
   createdAt             DateTime       @default(now())
   updatedAt             DateTime       @updatedAt
   users                 User[]
@@ -35,6 +36,37 @@ model ShopSetting {
   promos                Promo[]
   orders                Order[]
   transactions          Transaction[]
+  paymentRequests       PaymentRequest[]
+}
+
+model PaymentConfig {
+  id            Int      @id @default(1)
+  bankName      String   @default("")
+  accountName   String   @default("")
+  accountNumber String   @default("")
+  qrisImageData String   @default("")
+  updatedAt     DateTime @updatedAt
+}
+
+model PaymentRequest {
+  id                Int         @id @default(autoincrement())
+  shopId            Int
+  shop              ShopSetting @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  planCode          String
+  planMonths        Int
+  amount            Int
+  paymentMethod     String
+  transferReference String      @default("")
+  proofImageData    String
+  status            String      @default("PENDING")
+  reviewNote        String      @default("")
+  reviewedById      Int?
+  reviewedAt        DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@index([shopId, status, createdAt])
+  @@index([status, createdAt])
 }
 
 model MasterOption {

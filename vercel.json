@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npx prisma generate --schema=server/prisma/schema.postgres.prisma && npm --prefix client install --include=dev && npm --prefix client run build",
+  "buildCommand": "npx prisma generate --schema=server/prisma/schema.postgres.prisma && npx prisma db push --schema=server/prisma/schema.postgres.prisma --skip-generate && npm --prefix client install --include=dev && npm --prefix client run build",
   "outputDirectory": "client/dist",
   "functions": {
     "api/index.ts": {

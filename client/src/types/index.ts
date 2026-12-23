@@ -49,7 +49,10 @@ export interface ShopSummary {
   shopName: string;
   planStatus: 'LIFETIME' | 'ACTIVE' | 'TRIAL' | 'SUSPENDED' | string;
   trialEndsAt: string | null;
+  subscriptionEndsAt?: string | null;
   daysLeft: number | null;
+  graceDaysLeft?: number | null;
+  readOnly?: boolean;
 }
 
 export interface SuperadminShop {
@@ -58,9 +61,61 @@ export interface SuperadminShop {
   phone: string;
   planStatus: 'LIFETIME' | 'ACTIVE' | 'TRIAL' | 'SUSPENDED' | string;
   trialEndsAt: string | null;
+  subscriptionEndsAt?: string | null;
   createdAt: string;
   owner: { id: number; username: string; name: string; isSuperAdmin: boolean } | null;
   counts: { users: number; orders: number; customers: number; services: number };
+}
+
+export type BillingPlanCode = 'MONTHLY' | 'YEARLY';
+export type BillingPaymentMethod = 'BANK_TRANSFER' | 'QRIS';
+export type BillingPaymentStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface BillingPlan {
+  label: string;
+  months: number;
+  amount: number;
+}
+
+export interface BillingPaymentConfig {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  qrisImageData: string;
+}
+
+export interface BillingPaymentRequest {
+  id: number;
+  shopId: number;
+  planCode: BillingPlanCode;
+  planMonths: number;
+  amount: number;
+  paymentMethod: BillingPaymentMethod;
+  transferReference: string;
+  proofImageData?: string;
+  status: BillingPaymentStatus;
+  reviewNote: string;
+  reviewedById: number | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  shop?: Pick<SuperadminShop, 'id' | 'shopName' | 'phone' | 'planStatus' | 'subscriptionEndsAt'>;
+}
+
+export interface BillingOverview {
+  shop: {
+    id: number;
+    shopName: string;
+    planStatus: string;
+    trialEndsAt: string | null;
+    subscriptionEndsAt: string | null;
+    expiresAt: string | null;
+    daysLeft: number | null;
+    graceDaysLeft: number | null;
+    readOnly: boolean;
+  };
+  config: BillingPaymentConfig;
+  plans: Record<BillingPlanCode, BillingPlan>;
+  requests: BillingPaymentRequest[];
 }
 
 export interface AuthUser {

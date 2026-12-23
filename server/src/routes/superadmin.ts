@@ -31,6 +31,7 @@ router.get('/shops', async (_req, res, next) => {
         phone: s.phone,
         planStatus: s.planStatus,
         trialEndsAt: s.trialEndsAt,
+        subscriptionEndsAt: s.subscriptionEndsAt,
         createdAt: s.createdAt,
         owner: s.users[0] || null,
         counts: s._count,
