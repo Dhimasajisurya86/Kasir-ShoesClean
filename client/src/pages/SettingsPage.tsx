@@ -434,11 +434,11 @@ export default function SettingsPage({
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
                 />
-                <TextField
+                {/* <TextField
                   label="Subjudul / Tagline Sidebar"
                   value={tagline}
                   onChange={(e) => setTagline(e.target.value)}
-                />
+                /> */}
               </Box>
 
               <Box
