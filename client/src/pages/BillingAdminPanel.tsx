@@ -169,7 +169,37 @@ export default function BillingAdminPanel({ onPaymentReviewed }: BillingAdminPan
               <Typography variant="caption" color="text.secondary">PNG/JPG/WebP, maksimal 2 MB</Typography>
             </Stack>
             {config.qrisImageData && (
-              <Box component="img" src={config.qrisImageData} alt="Pratinjau QRIS pembayaran" sx={{ maxWidth: 240, maxHeight: 240, objectFit: 'contain', border: '1px solid', borderColor: 'divider', borderRadius: 2 }} />
+              <Box
+                sx={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  display: 'flex',
+                  justifyContent: 'center',
+                  p: 2,
+                  bgcolor: 'action.hover',
+                  border: '1px dashed',
+                  borderColor: 'divider',
+                  borderRadius: 2,
+                }}
+              >
+                <Box
+                  component="img"
+                  src={config.qrisImageData}
+                  alt="Pratinjau QRIS pembayaran"
+                  sx={{
+                    display: 'block',
+                    width: '100%',
+                    maxWidth: 360,
+                    maxHeight: 420,
+                    objectFit: 'contain',
+                    bgcolor: 'background.paper',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 1.5,
+                    boxShadow: 1,
+                  }}
+                />
+              </Box>
             )}
             <Button variant="contained" onClick={saveConfig} disabled={saving || loading} sx={{ alignSelf: 'flex-start' }}>
               {saving ? 'Menyimpan...' : 'Simpan metode pembayaran'}
