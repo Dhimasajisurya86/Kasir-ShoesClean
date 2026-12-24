@@ -119,13 +119,13 @@ export default function LoginPage({ onSuccess }: LoginPageProps) {
                 <Box
                   component="img"
                   src="/logoapk.png"
-                  alt="Logo CUCIVA"
+                  alt="Logo SWARI"
                   sx={{ width: '100%', height: '100%', objectFit: 'contain', p: 0.75 }}
                 />
               </Box>
               <Typography variant="h5" sx={{ fontWeight: 800 }}>
                 {mode === 'login'
-                  ? 'CUCIVA'
+                  ? 'SWARI'
                   : 'Daftar Trial Gratis 14 Hari'}
               </Typography>
               <Typography variant="body2" color="text.secondary">

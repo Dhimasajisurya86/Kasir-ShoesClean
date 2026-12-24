@@ -30,7 +30,6 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded';
 import LockResetRoundedIcon from '@mui/icons-material/LockResetRounded';
 import PersonAddRoundedIcon from '@mui/icons-material/PersonAddRounded';
-import defaultLogoImg from '../assets/logo.png';
 import { api } from '../lib/api';
 import type {
   AuthUser,
@@ -494,7 +493,7 @@ export default function SettingsPage({
                   >
                     <Box
                       component="img"
-                      src={receiptLogoUrl || defaultLogoImg}
+                      src={receiptLogoUrl || '/logoapk.png'}
                       alt="Preview logo nota"
                       sx={{ width: '100%', height: '100%', objectFit: 'contain', p: 0.5 }}
                     />

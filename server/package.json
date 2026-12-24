@@ -1,7 +1,7 @@
 {
-  "name": "kasir-cuci-sepatu-server",
+  "name": "swari-server",
   "version": "1.0.0",
-  "description": "Backend API untuk Aplikasi Kasir & Pembukuan Cuci Sepatu",
+  "description": "Backend API SWARI untuk Kasir & Pembukuan Cuci Sepatu",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",

@@ -1,11 +1,11 @@
 {
-  "name": "aplikasi-kasir-cuci-sepatu",
+  "name": "swari",
   "version": "1.0.0",
   "private": true,
   "engines": {
     "node": ">=22.0.0"
   },
-  "description": "Aplikasi Kasir & Buku Kas Cuci Sepatu (React MUI + Express Prisma SQLite)",
+  "description": "SWARI - Aplikasi Kasir & Buku Kas Cuci Sepatu (React MUI + Express Prisma SQLite)",
   "scripts": {
     "predev": "npm --prefix server run db:push",
     "dev": "node start-dev.mjs",

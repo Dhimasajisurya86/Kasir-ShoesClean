@@ -1,4 +1,4 @@
-# Aplikasi Kasir & Buku Kas Cuci Sepatu (Ala BukuWarung)
+# SWARI - Aplikasi Kasir & Buku Kas Cuci Sepatu
 
 Aplikasi web kasir dan pembukuan khusus usaha jasa cuci & perawatan sepatu.
 

@@ -81,7 +81,7 @@ router.get('/branding', async (_req, res, next) => {
     });
     res.json(
       setting || {
-        shopName: 'Kasir Cuci Sepatu',
+        shopName: 'SWARI',
         tagline: 'Laundry Management System',
         logoEmoji: '',
         receiptLogoUrl: '',

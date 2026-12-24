@@ -128,12 +128,12 @@ interface AppLayoutProps {
           <Box
             component="img"
             src="/logoapk.png"
-            alt="Logo CUCIVA"
+            alt="Logo SWARI"
             sx={{ width: 48, height: 48, objectFit: 'contain', flexShrink: 0 }}
           />
           <Box sx={{ minWidth: 0, flexGrow: 1 }}>
             <Typography variant="subtitle1" noWrap sx={{ color: '#FFFFFF', fontWeight: 800 }}>
-              CUCIVA
+              SWARI
             </Typography>
             <Typography
               variant="caption"

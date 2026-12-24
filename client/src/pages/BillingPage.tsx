@@ -135,7 +135,7 @@ export default function BillingPage() {
   return (
     <Stack spacing={2.5} sx={{ maxWidth: 900 }}>
       <Box>
-        <Typography variant="h5">Langganan CUCIVA</Typography>
+        <Typography variant="h5">Langganan SWARI</Typography>
         <Typography variant="body2" color="text.secondary">
           Pilih paket, bayar melalui transfer bank atau QRIS, lalu kirim bukti untuk diverifikasi.
         </Typography>
@@ -235,7 +235,7 @@ export default function BillingPage() {
                   {paymentMethod === 'QRIS' && qrisAvailable && (
                     <Box sx={{ textAlign: 'center' }}>
                       <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700 }}>Scan QRIS</Typography>
-                      <Box component="img" src={billing.config.qrisImageData} alt="QRIS pembayaran CUCIVA" sx={{ maxWidth: 260, width: '100%', borderRadius: 2, border: '1px solid', borderColor: 'divider' }} />
+                      <Box component="img" src={billing.config.qrisImageData} alt="QRIS pembayaran SWARI" sx={{ maxWidth: 260, width: '100%', borderRadius: 2, border: '1px solid', borderColor: 'divider' }} />
                     </Box>
                   )}
                   {paymentMethod === 'BANK_TRANSFER' && (

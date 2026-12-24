@@ -106,7 +106,7 @@ export async function ensureInitialData() {
   if (!primaryShop) {
     primaryShop = await prisma.shopSetting.create({
       data: {
-        shopName: 'KickVibes Laundry',
+        shopName: 'SWARI',
         tagline: 'Laundry Management System',
         logoEmoji: '',
         address: '',
@@ -118,12 +118,25 @@ export async function ensureInitialData() {
         trialEndsAt: null,
       },
     });
-  } else if (primaryShop.id === 1 && primaryShop.planStatus === 'TRIAL' && !primaryShop.trialEndsAt) {
-    // Upgrade migrated existing primary shop to LIFETIME automatically
-    primaryShop = await prisma.shopSetting.update({
-      where: { id: primaryShop.id },
-      data: { planStatus: 'LIFETIME', trialEndsAt: null },
-    });
+  } else {
+    const migrationUpdates: Prisma.ShopSettingUpdateInput = {};
+
+    if (['KickVibes Laundry', 'CUCIVA', 'Kasir Cuci Sepatu', 'Toko Cuci Sepatu'].includes(primaryShop.shopName)) {
+      migrationUpdates.shopName = 'SWARI';
+    }
+
+    if (primaryShop.id === 1 && primaryShop.planStatus === 'TRIAL' && !primaryShop.trialEndsAt) {
+      // Upgrade migrated existing primary shop to LIFETIME automatically
+      migrationUpdates.planStatus = 'LIFETIME';
+      migrationUpdates.trialEndsAt = null;
+    }
+
+    if (Object.keys(migrationUpdates).length > 0) {
+      primaryShop = await prisma.shopSetting.update({
+        where: { id: primaryShop.id },
+        data: migrationUpdates,
+      });
+    }
   }
 
   await prisma.shopSetting.updateMany({

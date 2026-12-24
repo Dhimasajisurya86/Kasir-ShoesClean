@@ -9,7 +9,7 @@ datasource db {
 
 model ShopSetting {
   id                    Int            @id @default(autoincrement())
-  shopName              String         @default("Toko Cuci Sepatu")
+  shopName              String         @default("SWARI")
   tagline               String         @default("Laundry Management System")
   logoEmoji             String         @default("")
   receiptLogoUrl        String         @default("")

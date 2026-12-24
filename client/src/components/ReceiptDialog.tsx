@@ -15,7 +15,6 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
-import defaultLogoImg from '../assets/logo.png';
 import type { MasterOption, Order, ShopSetting } from '../types';
 import {
   buildWhatsAppOrderLink,
@@ -51,7 +50,7 @@ export default function ReceiptDialog({
 
   const showLogo = shop?.showReceiptLogo ?? true;
   const showShopName = shop?.showShopNameOnReceipt ?? true;
-  const logoSrc = shop?.receiptLogoUrl ? shop.receiptLogoUrl : defaultLogoImg;
+  const logoSrc = shop?.receiptLogoUrl ? shop.receiptLogoUrl : '/logoapk.png';
   const subtitleText = shop?.receiptSubtitle ?? '';
 
   const handleDownloadImage = async () => {
